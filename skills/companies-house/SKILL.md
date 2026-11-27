@@ -21,7 +21,7 @@ Before filing, check with the user:
 - The **registered email address** (required; not shown publicly)
 - The **lawful purpose statement**: confirm the company's intended future activities are lawful.
 
-**Identity verification (IDV):** since 18 November 2025, all directors and PSCs must verify their identity through GOV.UK One Login (or an Authorised Corporate Service Provider) and give the company their personal code. Existing directors had to do this by their company's first confirmation statement after that date. Ask the user whether this has been done. If not, it is a priority. Afterwards: `$UKCO profile --set directors_idv_verified=true`.
+**Identity verification (IDV):** since 18 November 2025, all directors and PSCs must verify their identity through GOV.UK One Login (or an Authorised Corporate Service Provider) and give the company their personal code. Existing directors had to do this by their company's first confirmation statement after that date; PSCs who are not directors had to do it within 14 days of the start of their birth month. The 12-month transition ended on 17 November 2026, so anyone still unverified is now late, and Companies House is taking enforcement action (https://www.gov.uk/government/news/identity-verification-is-making-the-uks-company-register-more-trustworthy). Ask the user whether this has been done. If not, it is a priority. Afterwards: `$UKCO profile --set directors_idv_verified=true`.
 
 Filing is online through the Companies House service, with a fee payable by card (check the current fee on gov.uk). The window opens on the review date and closes 14 days after it. You can file early, which resets the review date. Afterwards:
 

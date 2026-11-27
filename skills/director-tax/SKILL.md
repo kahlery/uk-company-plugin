@@ -52,7 +52,7 @@ Filing: HMRC online services (free) or commercial software. Mark it done with `$
 
 Allowable:
 - Business travel, plus subsistence on business trips
-- Mileage in the director's own car: 45p a mile for the first 10,000 miles, then 25p. Keep a log.
+- Mileage in the director's own car at the approved rate (2026-27: 55p a mile for the first 10,000 miles, then 25p; check `$UKCO rates`). Keep a log.
 - Use of home: £6 a week flat, or a reasonable proportion of costs under a written agreement
 - Professional subscriptions on HMRC's list
 - Training related to the current business

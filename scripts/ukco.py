@@ -24,8 +24,24 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RATES = json.loads((ROOT / "data" / "rates.json").read_text())
 HOME = Path(os.environ.get("UKCO_HOME", Path.home() / ".ukco")).expanduser()
+BUNDLED_RATES = ROOT / "data" / "rates.json"
+LOCAL_RATES = HOME / "rates.json"  # written by the weekly update job; wins if newer
+
+
+def _load_rates() -> tuple[dict, Path]:
+    bundled = json.loads(BUNDLED_RATES.read_text())
+    if LOCAL_RATES.exists():
+        try:
+            local = json.loads(LOCAL_RATES.read_text())
+            if local.get("_updated", "") >= bundled.get("_updated", ""):
+                return local, LOCAL_RATES
+        except ValueError:
+            pass
+    return bundled, BUNDLED_RATES
+
+
+RATES, RATES_PATH = _load_rates()
 TODAY = dt.date.today()
 if os.environ.get("UKCO_TODAY"):  # for testing
     TODAY = dt.date.fromisoformat(os.environ["UKCO_TODAY"])
@@ -34,6 +50,18 @@ D = dt.date
 
 
 # ----------------------------------------------------------------- helpers
+def ssl_context():
+    """Verified TLS context; falls back to the OS CA bundle when Python ships without one (python.org macOS builds)."""
+    import ssl
+    ctx = ssl.create_default_context()
+    if not ctx.cert_store_stats().get("x509_ca"):
+        for bundle in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt"):
+            if os.path.exists(bundle):
+                ctx.load_verify_locations(bundle)
+                break
+    return ctx
+
+
 def die(msg: str, code: int = 1):
     print(f"error: {msg}", file=sys.stderr)
     sys.exit(code)
@@ -236,7 +264,7 @@ def ch_get(path: str, key: str) -> dict:
     req = urllib.request.Request(CH_API + path)
     token = base64.b64encode(f"{key}:".encode()).decode()
     req.add_header("Authorization", f"Basic {token}")
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.urlopen(req, timeout=20, context=ssl_context()) as r:
         return json.loads(r.read().decode())
 
 
@@ -761,7 +789,7 @@ CATEGORIES = {
     "employer_pension": ("expense", "Employer pension contributions"), "rent": ("expense", "Rent & rates"),
     "utilities": ("expense", "Utilities"), "phone_internet": ("expense", "Phone & internet"),
     "software": ("expense", "Software & subscriptions"), "office": ("expense", "Office costs & stationery"),
-    "travel": ("expense", "Travel"), "mileage": ("expense", "Mileage allowance (45p/25p)"),
+    "travel": ("expense", "Travel"), "mileage": ("expense", "Mileage allowance (approved rates)"),
     "subsistence": ("expense", "Subsistence (business travel)"), "advertising": ("expense", "Advertising & marketing"),
     "professional_fees": ("expense", "Legal & professional fees"), "bank_charges": ("expense", "Bank charges"),
     "insurance": ("expense", "Insurance"), "training": ("expense", "Training"),
@@ -1030,6 +1058,196 @@ def ledger_report(c, rows, a):
     for w in warnings: print(f"  ! {w}")
 
 
+
+# ---------------------------------------------------------------- config
+def cmd_config(a):
+    cfg = config()
+    for kv in a.set or []:
+        k, _, v = kv.partition("=")
+        cfg[k.strip()] = v.strip()
+    if a.set:
+        save_config(cfg)
+    print(json.dumps(cfg, indent=2))
+
+
+# ------------------------------------------------------------ rates set
+def _rate_targets() -> list[Path]:
+    """Files a rate change is written to: the local override plus the plugin source, if known."""
+    targets = [LOCAL_RATES]
+    src = config().get("plugin_source_dir")
+    if src and (Path(src).expanduser() / "data" / "rates.json").exists():
+        targets.append(Path(src).expanduser() / "data" / "rates.json")
+    elif os.access(BUNDLED_RATES, os.W_OK) and "/plugins/cache/" not in str(BUNDLED_RATES):
+        targets.append(BUNDLED_RATES)
+    return targets
+
+
+def cmd_rates_set(a):
+    if not a.source.startswith(("https://www.gov.uk/", "https://www.legislation.gov.uk/",
+                                "https://companieshouse.blog.gov.uk/", "https://assets.publishing.service.gov.uk/")):
+        die("--source must be an official gov.uk / legislation.gov.uk URL")
+    try:
+        new_val = json.loads(a.value)
+    except ValueError:
+        new_val = a.value
+    data = json.loads(json.dumps(RATES))  # deep copy of the current (newest) rates
+    node, keys = data, a.path.split(".")
+    for k in keys[:-1]:
+        node = node.setdefault(k, {})
+    old = node.get(keys[-1])
+    if old == new_val:
+        print(f"unchanged: {a.path} = {old!r}"); return
+    if a.dry_run:
+        print(f"would change {a.path}: {old!r} -> {new_val!r}"); return
+    node[keys[-1]] = new_val
+    data["_updated"] = TODAY.isoformat()
+    data.setdefault("_changes", []).append({"date": TODAY.isoformat(), "path": a.path, "old": old, "new": new_val,
+                                            "source": a.source, "note": a.note or ""})
+    bdir = HOME / "updates" / "backups"
+    bdir.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    (bdir / f"rates-{stamp}.json").write_text(json.dumps(RATES, indent=2, ensure_ascii=False))
+    for t in _rate_targets():
+        t.parent.mkdir(parents=True, exist_ok=True)
+        t.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    print(f"changed {a.path}: {old!r} -> {new_val!r}  (backup {bdir}/rates-{stamp}.json; written to "
+          + ", ".join(str(t) for t in _rate_targets()) + ")")
+
+
+# --------------------------------------------------------------- updates
+UPD = HOME / "updates"
+UA = "ukco-compliance-watch/1.0 (+https://www.gov.uk)"
+
+
+def _http(url: str) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json, application/atom+xml, */*"})
+    try:
+        with urllib.request.urlopen(req, timeout=25, context=ssl_context()) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+    except Exception as e:  # network error
+        return -1, str(e).encode()
+
+
+def _tax_year_slug(offset=0) -> str:
+    y = int(tax_year_of(TODAY)[:4]) + offset
+    return f"{y}-to-{y + 1}"
+
+
+def _strip_html(s: str, limit=600) -> str:
+    import html as _h
+    t = _h.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s or ""))).strip()
+    return t[:limit]
+
+
+def _parse_feed(raw: bytes) -> list[dict]:
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(raw)
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    items = []
+    for e in root.findall("a:entry", ns):
+        link = e.find("a:link", ns)
+        items.append({"id": (e.findtext("a:id", "", ns) or (link.get("href") if link is not None else "")),
+                      "title": e.findtext("a:title", "", ns).strip(),
+                      "link": link.get("href") if link is not None else "",
+                      "date": (e.findtext("a:updated", "", ns) or e.findtext("a:published", "", ns))[:10],
+                      "summary": _strip_html(e.findtext("a:summary", "", ns) or e.findtext("a:content", "", ns))})
+    for it in root.iter("item"):  # RSS
+        items.append({"id": it.findtext("guid") or it.findtext("link") or "", "title": (it.findtext("title") or "").strip(),
+                      "link": it.findtext("link") or "", "date": (it.findtext("pubDate") or "")[:16],
+                      "summary": _strip_html(it.findtext("description") or "")})
+    return items
+
+
+def cmd_updates(a):
+    UPD.mkdir(parents=True, exist_ok=True)
+    state_p = UPD / "state.json"
+    state = json.loads(state_p.read_text()) if state_p.exists() else {"pages": {}, "seen": [], "pending": None}
+    if a.action == "status":
+        print(json.dumps({"last_run": state.get("last_run"), "last_commit": state.get("last_commit"),
+                          "pages_tracked": len(state["pages"]), "feed_items_seen": len(state["seen"]),
+                          "rates_file": str(RATES_PATH), "rates_updated": RATES.get("_updated")}, indent=2))
+        return
+    if a.action == "commit":
+        pend = state.get("pending")
+        if not pend:
+            print("nothing pending"); return
+        state["pages"].update(pend["pages"])
+        state["seen"] = (state["seen"] + pend["seen"])[-5000:]
+        state["pending"] = None
+        state["last_commit"] = dt.datetime.now().isoformat(timespec="seconds")
+        state_p.write_text(json.dumps(state, indent=1))
+        print(f"committed: {len(pend['seen'])} feed items, {len(pend['pages'])} page states")
+        return
+
+    # fetch
+    src = json.loads((ROOT / "data" / "sources.json").read_text())
+    first_run = not state["pages"] and not state["seen"]
+    seen = set(state["seen"])
+    out = {"run_at": dt.datetime.now().isoformat(timespec="seconds"), "first_run": first_run,
+           "page_changes": [], "new_items": [], "errors": []}
+    pend = {"pages": {}, "seen": []}
+    for pg in src["pages"]:
+        path = pg["path"].replace("{ty}", _tax_year_slug(0)).replace("{ty_next}", _tax_year_slug(1))
+        code, raw = _http(f"https://www.gov.uk/api/content/{path}")
+        prev = state["pages"].get(path)
+        if code == 404:
+            pend["pages"][path] = {"exists": False}
+            continue
+        if code != 200:
+            out["errors"].append(f"{path}: HTTP {code}"); continue
+        d = json.loads(raw)
+        upd = d.get("public_updated_at", "")
+        pend["pages"][path] = {"exists": True, "public_updated_at": upd}
+        if prev and prev.get("public_updated_at") == upd:
+            continue
+        hist = d.get("details", {}).get("change_history") or []
+        since = (prev or {}).get("public_updated_at", "")
+        notes = [h for h in hist if h.get("public_timestamp", "") > since] if since else hist[:1]
+        if prev is None and not pg.get("watch_appearance"):
+            # baseline only; report if it changed in the last 14 days
+            if upd[:10] < (TODAY - dt.timedelta(days=14)).isoformat():
+                continue
+        out["page_changes"].append({
+            "path": path, "url": f"https://www.gov.uk/{path}", "title": d.get("title"), "area": pg.get("area"),
+            "holds_rates": bool(pg.get("rates")), "public_updated_at": upd,
+            "event": "published" if (prev is not None and not prev.get("exists", True)) or
+                     (prev is None and pg.get("watch_appearance")) else "updated",
+            "change_notes": [h.get("note") for h in notes][:5]})
+    for fd in src["feeds"]:
+        code, raw = _http(fd["url"])
+        if code != 200:
+            out["errors"].append(f"{fd['name']}: HTTP {code}"); continue
+        try:
+            items = _parse_feed(raw)
+        except Exception as e:
+            out["errors"].append(f"{fd['name']}: parse error {e}"); continue
+        for it in items:
+            key = hashlib.sha1((it["id"] or it["link"]).encode()).hexdigest()[:16]
+            if key in seen:
+                continue
+            pend["seen"].append(key); seen.add(key)
+            if first_run and it["date"][:10] < (TODAY - dt.timedelta(days=14)).isoformat():
+                continue
+            out["new_items"].append({**it, "feed": fd["name"], "area": fd["area"]})
+    state["pending"] = pend
+    state["last_run"] = out["run_at"]
+    state_p.write_text(json.dumps(state, indent=1))
+    (UPD / "last-fetch.json").write_text(json.dumps(out, indent=2, ensure_ascii=False))
+    if a.json:
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+    else:
+        print(f"page changes: {len(out['page_changes'])}, new feed items: {len(out['new_items'])}, "
+              f"errors: {len(out['errors'])}  (details: {UPD / 'last-fetch.json'})")
+
+
+def recent_update_note(days=7) -> str:
+    p = UPD / "latest.md"
+    if p.exists() and (dt.datetime.now().timestamp() - p.stat().st_mtime) < days * 86400:
+        return p.read_text()[:3000]
+    return ""
+
 # ------------------------------------------------------------------ hook
 def cmd_hook(a):
     """SessionStart hook: short reminder; never fails."""
@@ -1039,7 +1257,8 @@ def cmd_hook(a):
             return
         events = [e for e in build_events(c, TODAY - dt.timedelta(days=120), TODAY + dt.timedelta(days=a.days))]
         urgent = [e for e in events if e["category"] != "bookkeeping" or e["days_left"] <= 3]
-        if not urgent:
+        news = recent_update_note()
+        if not urgent and not news:
             return
         over = [e for e in urgent if e["days_left"] < 0]
         lines = [f"{'OVERDUE' if e['days_left'] < 0 else str(e['days_left']) + 'd'}: {e['date']} {e['title']}"
@@ -1051,6 +1270,10 @@ def cmd_hook(a):
                f"overdue items are urgent. Ids can be marked done with `ukco.py done <id>`.\n"
                + "\n".join(f"- {e['date']} ({e['days_left']:+d}d) [{e['authority']}] {e['title']} (id {e['id']})"
                            for e in urgent))
+        if news:
+            msg += "\n  • New UK tax/company law updates this week: see ~/.ukco/updates/latest.md"
+            ctx += "\n\n[uk-company plugin] Recent official updates found by the weekly job (already applied where " \
+                   "marked). Take them into account:\n" + news
         print(json.dumps({"systemMessage": msg,
                           "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}))
     except Exception as e:  # never break the session
@@ -1130,6 +1353,18 @@ def main(argv=None):
     s.add_argument("--items", nargs="*", default=[], help="for set: id=category[:vat]")
     s.add_argument("--pattern"); s.add_argument("--sign", choices=["in", "out"]); s.add_argument("--vat-rate", type=float)
     s.set_defaults(fn=cmd_ledger)
+
+    s = sp.add_parser("config", help="show/set global settings (notify_email, plugin_source_dir)")
+    s.add_argument("--set", nargs="*", help="key=value"); s.set_defaults(fn=cmd_config)
+
+    s = sp.add_parser("rates-set", help="change one rate with an official source (weekly update job)")
+    s.add_argument("path", help="dotted path, e.g. years.2026-27.dividend_tax.basic")
+    s.add_argument("value", help="JSON value"); s.add_argument("--source", required=True); s.add_argument("--note")
+    s.add_argument("--dry-run", action="store_true"); s.set_defaults(fn=cmd_rates_set)
+
+    s = sp.add_parser("updates", help="watch official GOV.UK sources for changes")
+    s.add_argument("action", choices=["fetch", "commit", "status"]); s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_updates)
 
     s = sp.add_parser("hook-session-start", help=argparse.SUPPRESS); s.add_argument("--days", type=int, default=30)
     s.set_defaults(fn=cmd_hook)

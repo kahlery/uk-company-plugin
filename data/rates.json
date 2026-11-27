@@ -1,10 +1,32 @@
 {
-  "_note": "UK tax rates used by ukco.py. Keep this file up to date each April / after each Budget. Values marked in _verify should be checked on gov.uk before relying on them.",
-  "_verify": [
-    "2026-27 dividend rates (10.75% / 35.75%) follow the November 2025 Budget announcement",
-    "s455 rate for loans made on or after 6 April 2026",
-    "Companies House fees",
-    "2026-27 lower earnings limit (NIC credit threshold)"
+  "_note": "UK tax rates used by ukco.py. Maintained by the weekly update job (skills/weekly-update) via `ukco.py rates set`. A copy in ~/.ukco/rates.json with a newer _updated date takes precedence.",
+  "_updated": "2026-11-27",
+  "_verified": {
+    "2026-27 dividend rates 10.75/35.75/39.35 + £500 allowance": "https://www.gov.uk/tax-on-dividends (checked 2026-11-27)",
+    "2026-27 NIC thresholds, LEL £6,708, employment allowance £10,500, Class 1A 15%": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027 (checked 2026-11-27)",
+    "2026-27 mileage 55p first 10,000 miles then 25p (from June 2026)": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027 (checked 2026-11-27)",
+    "Corporation tax FY2026 19%/25%, limits £50k/£250k, fraction 3/200": "https://www.gov.uk/government/publications/rates-and-allowances-corporation-tax (checked 2026-11-27)",
+    "s455 rate 35.75% for loans made on or after 6 April 2026": "https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm61505 (checked 2026-11-27)",
+    "Official rate of interest 2026-27 3.75%": "https://www.gov.uk/government/publications/rates-and-allowances-beneficial-loan-arrangements-hmrc-official-rates/beneficial-loan-arrangements-hmrc-official-rates (checked 2026-11-27)",
+    "Companies House fees: confirmation statement £50 online/£110 paper, incorporation £100 online/£124 paper, strike off £13 online": "https://www.gov.uk/government/publications/companies-house-fees/companies-house-fees (checked 2026-11-27)"
+  },
+  "_verify": [],
+  "_changes": [
+    {
+      "date": "2026-11-27",
+      "path": "years.2026-27.mileage.car_first_10000",
+      "old": 0.45,
+      "new": 0.55,
+      "source": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027",
+      "note": "Approved mileage rate raised to 55p from June 2026"
+    },
+    {
+      "date": "2026-11-27",
+      "path": "years.2026-27.lower_earnings_limit",
+      "old": 6500,
+      "new": 6708,
+      "source": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027"
+    }
   ],
   "corporation_tax": {
     "small_profits_rate": 0.19,
@@ -17,7 +39,7 @@
   "vat": {
     "registration_threshold": 90000,
     "deregistration_threshold": 88000,
-    "standard_rate": 0.20,
+    "standard_rate": 0.2,
     "reduced_rate": 0.05,
     "flat_rate_limited_cost_trader_rate": 0.165
   },
@@ -27,16 +49,42 @@
       "pa_taper_threshold": 100000,
       "basic_rate_band": 37700,
       "additional_rate_threshold": 125140,
-      "income_tax": {"basic": 0.20, "higher": 0.40, "additional": 0.45},
+      "income_tax": {
+        "basic": 0.2,
+        "higher": 0.4,
+        "additional": 0.45
+      },
       "dividend_allowance": 500,
-      "dividend_tax": {"basic": 0.0875, "higher": 0.3375, "additional": 0.3935},
-      "personal_savings_allowance": {"basic": 1000, "higher": 500, "additional": 0},
-      "employee_nic": {"primary_threshold": 12570, "upper_earnings_limit": 50270, "main_rate": 0.08, "upper_rate": 0.02},
-      "employer_nic": {"secondary_threshold": 5000, "rate": 0.15, "employment_allowance": 10500},
+      "dividend_tax": {
+        "basic": 0.0875,
+        "higher": 0.3375,
+        "additional": 0.3935
+      },
+      "personal_savings_allowance": {
+        "basic": 1000,
+        "higher": 500,
+        "additional": 0
+      },
+      "employee_nic": {
+        "primary_threshold": 12570,
+        "upper_earnings_limit": 50270,
+        "main_rate": 0.08,
+        "upper_rate": 0.02
+      },
+      "employer_nic": {
+        "secondary_threshold": 5000,
+        "rate": 0.15,
+        "employment_allowance": 10500
+      },
       "lower_earnings_limit": 6500,
       "s455_rate": 0.3375,
       "official_rate_of_interest": 0.0375,
-      "mileage": {"car_first_10000": 0.45, "car_after": 0.25, "motorcycle": 0.24, "bicycle": 0.20},
+      "mileage": {
+        "car_first_10000": 0.45,
+        "car_after": 0.25,
+        "motorcycle": 0.24,
+        "bicycle": 0.2
+      },
       "trivial_benefit_limit": 50,
       "trivial_benefit_director_annual_cap": 300,
       "annual_investment_allowance": 1000000
@@ -46,33 +94,87 @@
       "pa_taper_threshold": 100000,
       "basic_rate_band": 37700,
       "additional_rate_threshold": 125140,
-      "income_tax": {"basic": 0.20, "higher": 0.40, "additional": 0.45},
+      "income_tax": {
+        "basic": 0.2,
+        "higher": 0.4,
+        "additional": 0.45
+      },
       "dividend_allowance": 500,
-      "dividend_tax": {"basic": 0.1075, "higher": 0.3575, "additional": 0.3935},
-      "personal_savings_allowance": {"basic": 1000, "higher": 500, "additional": 0},
-      "employee_nic": {"primary_threshold": 12570, "upper_earnings_limit": 50270, "main_rate": 0.08, "upper_rate": 0.02},
-      "employer_nic": {"secondary_threshold": 5000, "rate": 0.15, "employment_allowance": 10500},
-      "lower_earnings_limit": 6500,
+      "dividend_tax": {
+        "basic": 0.1075,
+        "higher": 0.3575,
+        "additional": 0.3935
+      },
+      "personal_savings_allowance": {
+        "basic": 1000,
+        "higher": 500,
+        "additional": 0
+      },
+      "employee_nic": {
+        "primary_threshold": 12570,
+        "upper_earnings_limit": 50270,
+        "main_rate": 0.08,
+        "upper_rate": 0.02
+      },
+      "employer_nic": {
+        "secondary_threshold": 5000,
+        "rate": 0.15,
+        "employment_allowance": 10500
+      },
+      "lower_earnings_limit": 6708,
       "s455_rate": 0.3575,
       "official_rate_of_interest": 0.0375,
-      "mileage": {"car_first_10000": 0.45, "car_after": 0.25, "motorcycle": 0.24, "bicycle": 0.20},
+      "mileage": {
+        "car_first_10000": 0.55,
+        "car_after": 0.25,
+        "motorcycle": 0.24,
+        "bicycle": 0.2
+      },
       "trivial_benefit_limit": 50,
       "trivial_benefit_director_annual_cap": 300,
       "annual_investment_allowance": 1000000
     }
   },
   "companies_house_late_filing_penalties_private": [
-    {"late_by": "up to 1 month", "penalty": 150},
-    {"late_by": "1 to 3 months", "penalty": 375},
-    {"late_by": "3 to 6 months", "penalty": 750},
-    {"late_by": "more than 6 months", "penalty": 1500},
-    {"note": "Doubled if accounts were also late the previous year"}
+    {
+      "late_by": "up to 1 month",
+      "penalty": 150
+    },
+    {
+      "late_by": "1 to 3 months",
+      "penalty": 375
+    },
+    {
+      "late_by": "3 to 6 months",
+      "penalty": 750
+    },
+    {
+      "late_by": "more than 6 months",
+      "penalty": 1500
+    },
+    {
+      "note": "Doubled if accounts were also late the previous year"
+    }
   ],
   "ct600_late_filing_penalties": [
-    {"late_by": "1 day", "penalty": "£100"},
-    {"late_by": "3 months", "penalty": "another £100"},
-    {"late_by": "6 months", "penalty": "HMRC estimate + 10% of unpaid tax"},
-    {"late_by": "12 months", "penalty": "another 10% of unpaid tax"},
-    {"note": "£100 penalties rise to £500 if late three times in a row"}
+    {
+      "late_by": "1 day",
+      "penalty": "£100"
+    },
+    {
+      "late_by": "3 months",
+      "penalty": "another £100"
+    },
+    {
+      "late_by": "6 months",
+      "penalty": "HMRC estimate + 10% of unpaid tax"
+    },
+    {
+      "late_by": "12 months",
+      "penalty": "another 10% of unpaid tax"
+    },
+    {
+      "note": "£100 penalties rise to £500 if late three times in a row"
+    }
   ]
 }

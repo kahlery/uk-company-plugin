@@ -15,7 +15,7 @@ Reference: `references/uk-rules.md` in this skill's directory. Read it when answ
 
 ## How to work
 
-1. **Load context first.** Run `$UKCO profile` and `$UKCO deadlines --days 60`. If there is no profile, run the `setup` skill.
+1. **Load context first.** Run `$UKCO profile` and `$UKCO deadlines --days 60`. If there is no profile, run the `setup` skill. Also read `~/.ukco/updates/latest.md` and the tail of `~/.ukco/updates/CHANGELOG.md`, if they exist. These hold this week's official changes found by the weekly job and they override anything older in these skills.
 2. **Route** to the specialised skill:
    - `bookkeeping`: transactions, receipts, P&L, director's loan
    - `accounts`: year-end statutory accounts

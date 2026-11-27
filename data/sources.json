@@ -1,0 +1,31 @@
+{
+  "_note": "Official sources watched by the weekly update job. 'page' = GOV.UK content API path (change detected via public_updated_at + change_history; a 404 page is reported when it first appears). 'feed' = Atom/RSS. Placeholders: {ty} = current tax year as 2026-to-2027, {ty_next} = next tax year.",
+  "pages": [
+    {"path": "guidance/rates-and-thresholds-for-employers-{ty}", "area": "payroll", "rates": true},
+    {"path": "guidance/rates-and-thresholds-for-employers-{ty_next}", "area": "payroll", "rates": true, "watch_appearance": true},
+    {"path": "government/publications/rates-and-allowances-corporation-tax/rates-and-allowances-corporation-tax", "area": "corporation_tax", "rates": true},
+    {"path": "corporation-tax-rates", "area": "corporation_tax", "rates": true},
+    {"path": "tax-on-dividends", "area": "director_tax", "rates": true},
+    {"path": "income-tax-rates", "area": "director_tax", "rates": true},
+    {"path": "directors-loans", "area": "director_tax", "rates": true},
+    {"path": "expenses-and-benefits-business-travel-mileage", "area": "payroll", "rates": true},
+    {"path": "vat-registration", "area": "vat", "rates": true},
+    {"path": "vat-rates", "area": "vat", "rates": true},
+    {"path": "government/publications/rates-and-allowances-hmrc-interest-rates-for-late-and-early-payments/rates-and-allowances-hmrc-interest-rates", "area": "all", "rates": true},
+    {"path": "company-tax-returns", "area": "corporation_tax"},
+    {"path": "guidance/use-making-tax-digital-for-income-tax", "area": "director_tax"},
+    {"path": "file-your-confirmation-statement-with-companies-house", "area": "companies_house"},
+    {"path": "guidance/verifying-your-identity-for-companies-house", "area": "companies_house"},
+    {"path": "government/publications/companies-house-fees", "area": "companies_house", "rates": true},
+    {"path": "government/collections/hmrc-employer-bulletins", "area": "payroll"},
+    {"path": "government/collections/agent-updates", "area": "all"}
+  ],
+  "feeds": [
+    {"name": "HMRC news", "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=hm-revenue-customs", "area": "all"},
+    {"name": "HMRC guidance & regulation", "url": "https://www.gov.uk/search/guidance-and-regulation.atom?organisations%5B%5D=hm-revenue-customs", "area": "all"},
+    {"name": "HM Treasury news (Budgets, fiscal events)", "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=hm-treasury", "area": "all"},
+    {"name": "Companies House news", "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=companies-house", "area": "companies_house"},
+    {"name": "Companies House guidance", "url": "https://www.gov.uk/search/guidance-and-regulation.atom?organisations%5B%5D=companies-house", "area": "companies_house"},
+    {"name": "Companies House blog", "url": "https://companieshouse.blog.gov.uk/feed/", "area": "companies_house"}
+  ]
+}

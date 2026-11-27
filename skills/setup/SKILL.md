@@ -46,6 +46,19 @@ Always reply in the user's language (Turkish if they write Turkish), but keep of
 
 5. Tell the user the plugin will print upcoming deadlines automatically at the start of each Claude Code session.
 
+6. **Weekly self-update + email alerts. This is required: an email connector is a requirement of this plugin.**
+   - Check that an email-sending tool is connected, for example `mcp__claude_ai_Gmail__send_message`. If it is not, tell the user to connect Gmail (or Outlook) in their claude.ai connector settings before continuing. Without it, the weekly job cannot send alerts.
+   - Store the settings (ask which address to notify; default to the user's own mailbox):
+     ```bash
+     $UKCO config --set notify_email=<address> language=tr plugin_source_dir=<absolute path of the plugin source>
+     ```
+   - Install the weekly job. On macOS this uses launchd; on Linux, cron. The default is Monday 08:00.
+     ```bash
+     bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-weekly.sh install 1 8
+     ```
+     Every week the job runs `claude -p` with the `weekly-update` skill. It scans GOV.UK, HMRC and Companies House for new rates and rules, updates `rates.json` and the guidance from official sources only, refreshes the installed plugin, and emails a digest when something changed or a deadline is close.
+   - Offer to run it once now: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-weekly.sh run-now`. It takes a few minutes.
+
 ## Honesty
 
 This plugin replaces most routine accountant work for a simple owner-managed company, but say plainly when something needs a professional: R&D claims, group structures, share schemes (EMI), property/ATED, overseas income or permanent establishment, HMRC enquiries/investigations, insolvency, or audit-required companies.

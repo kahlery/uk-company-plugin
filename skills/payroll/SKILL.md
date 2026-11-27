@@ -54,7 +54,7 @@ Up to £10,500 off employer NIC per year. It is **not** available when the only 
 
 - Trivial benefits: up to £50 each, capped at £300 a year for directors.
 - Annual staff party: £150 per head.
-- Mileage at 45p a mile.
+- Mileage at the approved rate (55p a mile in 2026-27; check `$UKCO rates`).
 - A mobile phone contract in the company's name.
 - An electric car through the company, with a low benefit-in-kind percentage.
 - Eye tests.

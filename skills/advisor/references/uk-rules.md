@@ -41,7 +41,7 @@ Figures are those in `data/rates.json`. Confirm anything listed under `_verify` 
 - Accounts: due 9 months after the year end. For a first period over 12 months: 21 months after incorporation.
 - Confirmation statement: due within 14 days of the review date.
 - Event filings are due within 14 days: AP01, TM01, CH01, AD01, PSC forms. SH01 is due within 1 month.
-- Identity verification is mandatory for directors and PSCs (since 18 November 2025).
+- Identity verification is mandatory for directors and PSCs (since 18 November 2025). The 12-month transition for existing companies ended on 17 November 2026; Companies House is now enforcing (penalties, prosecution, future register notes) (https://www.gov.uk/guidance/verifying-your-identity-for-companies-house).
 - A registered email address and an appropriate registered office address are required.
 - Late filing penalties for accounts (private companies):
   - up to 1 month late: £150
@@ -53,7 +53,7 @@ Figures are those in `data/rates.json`. Confirm anything listed under `_verify` 
 - Small company: turnover ≤ £15m, balance sheet ≤ £7.5m, ≤ 50 employees.
 
 ## Expenses and benefits
-- Mileage: 45p a mile for the first 10,000 miles, then 25p. Motorcycles: 24p. Bicycles: 20p.
+- Mileage (2026-27, from June 2026): 55p a mile for the first 10,000 miles, then 25p. Motorcycles: 24p. Bicycles: 20p. Always confirm with `ukco.py rates`.
 - Use of home: £6 a week flat rate, or an actual proportion under a written agreement.
 - Trivial benefits: up to £50 each, with a £300 annual cap for directors.
 - Annual staff function: up to £150 per head.
