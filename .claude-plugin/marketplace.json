@@ -1,0 +1,11 @@
+{
+  "name": "uk-company-marketplace",
+  "owner": { "name": "kahlery" },
+  "plugins": [
+    {
+      "name": "uk-company",
+      "source": "./",
+      "description": "DIY compliance toolkit for UK limited companies (deadlines, calendar reminders, bookkeeping, accounts, CT, VAT, payroll, dividends)."
+    }
+  ]
+}

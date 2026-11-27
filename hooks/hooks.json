@@ -1,0 +1,17 @@
+{
+  "description": "Show upcoming/overdue UK company deadlines at the start of every session",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py\" hook-session-start --days 30",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

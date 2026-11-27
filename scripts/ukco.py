@@ -1,0 +1,1142 @@
+#!/usr/bin/env python3
+"""ukco - UK limited company compliance toolkit (stdlib only).
+
+Deadlines & reminders, calendar export (.ics for Apple/Google/Outlook),
+Companies House sync, corporation tax, director salary/dividend planning,
+personal tax, VAT and a simple CSV bookkeeping ledger.
+
+Data lives in $UKCO_HOME (default ~/.ukco). Run `ukco.py --help`.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import calendar
+import csv
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RATES = json.loads((ROOT / "data" / "rates.json").read_text())
+HOME = Path(os.environ.get("UKCO_HOME", Path.home() / ".ukco")).expanduser()
+TODAY = dt.date.today()
+if os.environ.get("UKCO_TODAY"):  # for testing
+    TODAY = dt.date.fromisoformat(os.environ["UKCO_TODAY"])
+
+D = dt.date
+
+
+# ----------------------------------------------------------------- helpers
+def die(msg: str, code: int = 1):
+    print(f"error: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def parse_date(s: str | None) -> D | None:
+    if not s:
+        return None
+    return D.fromisoformat(str(s)[:10])
+
+
+def is_month_end(d: D) -> bool:
+    return d.day == calendar.monthrange(d.year, d.month)[1]
+
+
+def add_months(d: D, n: int, month_end_rule: bool = True) -> D:
+    """Add months; if d is a month end (and rule on) the result is a month end."""
+    y, m = divmod(d.month - 1 + n, 12)
+    y += d.year
+    m += 1
+    last = calendar.monthrange(y, m)[1]
+    if month_end_rule and is_month_end(d):
+        return D(y, m, last)
+    return D(y, m, min(d.day, last))
+
+
+def month_end(y: int, m: int) -> D:
+    return D(y, m, calendar.monthrange(y, m)[1])
+
+
+def gbp(x: float) -> str:
+    sign = "-" if x < 0 else ""
+    return f"{sign}£{abs(x):,.2f}"
+
+
+def tax_year_of(d: D) -> str:
+    start = d.year if (d.month, d.day) >= (4, 6) else d.year - 1
+    return f"{start}-{str(start + 1)[-2:]}"
+
+
+def year_rates(year: str | None = None) -> dict:
+    year = year or tax_year_of(TODAY)
+    if year not in RATES["years"]:
+        latest = sorted(RATES["years"])[-1]
+        print(f"note: no rates for {year}; using {latest}. Update data/rates.json.", file=sys.stderr)
+        year = latest
+    return RATES["years"][year]
+
+
+# ----------------------------------------------------------------- storage
+def slugify(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "company"
+
+
+def config() -> dict:
+    p = HOME / "config.json"
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def save_config(c: dict):
+    HOME.mkdir(parents=True, exist_ok=True)
+    (HOME / "config.json").write_text(json.dumps(c, indent=2))
+
+
+def company_dir(slug: str) -> Path:
+    return HOME / "companies" / slug
+
+
+def load_company(slug: str | None = None, required: bool = True) -> dict | None:
+    slug = slug or os.environ.get("UKCO_COMPANY") or config().get("active")
+    if not slug:
+        if required:
+            die("no company profile yet. Run: ukco.py init --name ... (or ask Claude to set up your company)")
+        return None
+    p = company_dir(slug) / "profile.json"
+    if not p.exists():
+        if required:
+            die(f"company '{slug}' not found in {HOME}")
+        return None
+    c = json.loads(p.read_text())
+    c["_slug"] = slug
+    return c
+
+
+def save_company(c: dict):
+    slug = c.get("_slug") or slugify(c.get("name", "company"))
+    c["_slug"] = slug
+    d = company_dir(slug)
+    d.mkdir(parents=True, exist_ok=True)
+    out = {k: v for k, v in c.items() if k != "_slug"}
+    (d / "profile.json").write_text(json.dumps(out, indent=2, default=str))
+    cfg = config()
+    cfg.setdefault("active", slug)
+    save_config(cfg)
+
+
+# ----------------------------------------------------------------- profile
+PROFILE_KEYS = {
+    "name": str, "number": str, "incorporation_date": str, "trading_start": str,
+    "ard": str,  # accounting reference date "MM-DD"
+    "last_accounts_made_up_to": str, "last_cs_made_up_to": str,
+    "vat_registered": bool, "vat_frequency": str,  # quarterly|monthly|annual
+    "vat_stagger": int,  # 1: Mar/Jun/Sep/Dec, 2: Apr/Jul/Oct/Jan, 3: May/Aug/Nov/Feb
+    "vat_annual_year_end": str,  # MM-DD for annual accounting scheme
+    "vat_scheme": str,  # standard|flat_rate|cash
+    "flat_rate_pct": float,
+    "paye_registered": bool, "paye_quarterly": bool, "pay_day": int,
+    "employees_other_than_directors": bool,
+    "directors": list, "director_self_assessment": bool, "mtd_itsa": bool,
+    "directors_idv_verified": bool, "associated_companies": int,
+    "monthly_bookkeeping_reminder": bool, "bookkeeping_day": int,
+    "pension_redeclaration_due": str, "notes": str, "tracking_since": str,
+    "ct_registered": bool,
+}
+
+
+def coerce(key: str, val: str):
+    t = PROFILE_KEYS.get(key, str)
+    if t is bool:
+        return str(val).lower() in ("1", "true", "yes", "y", "evet", "on")
+    if t is int:
+        return int(val)
+    if t is float:
+        return float(val)
+    if t is list:
+        return [x.strip() for x in str(val).split(",") if x.strip()]
+    return val
+
+
+def default_ard(inc: D) -> str:
+    me = month_end(inc.year + 1, inc.month)
+    return f"{me.month:02d}-{me.day:02d}"
+
+
+def cmd_init(a):
+    c = load_company(a.company, required=False) if a.company else None
+    c = c or {}
+    if a.json:
+        c.update(json.loads(a.json))
+    for kv in a.set or []:
+        k, _, v = kv.partition("=")
+        c[k.strip()] = coerce(k.strip(), v)
+    for k in ("name", "number", "incorporation_date"):
+        v = getattr(a, k, None)
+        if v:
+            c[k] = v
+    if not c.get("name"):
+        die("--name is required")
+    if not c.get("incorporation_date"):
+        die("--incorporation-date YYYY-MM-DD is required (or run ch-sync with a Companies House API key)")
+    inc = parse_date(c["incorporation_date"])
+    c.setdefault("ard", default_ard(inc))
+    c.setdefault("vat_registered", False)
+    c.setdefault("paye_registered", False)
+    c.setdefault("director_self_assessment", True)
+    c.setdefault("monthly_bookkeeping_reminder", True)
+    c.setdefault("bookkeeping_day", 7)
+    c.setdefault("associated_companies", 0)
+    c.setdefault("done", [])
+    c.setdefault("tracking_since", TODAY.isoformat())
+    if a.company:
+        c["_slug"] = a.company
+    save_company(c)
+    if a.activate or not config().get("active"):
+        cfg = config(); cfg["active"] = c["_slug"]; save_config(cfg)
+    print(f"saved company profile '{c['_slug']}' -> {company_dir(c['_slug']) / 'profile.json'}")
+
+
+def cmd_profile(a):
+    c = load_company(a.company)
+    if a.set:
+        for kv in a.set:
+            k, _, v = kv.partition("=")
+            c[k.strip()] = coerce(k.strip(), v)
+        save_company(c)
+        print("updated.")
+    print(json.dumps({k: v for k, v in c.items() if k != "_slug"}, indent=2, default=str))
+
+
+def cmd_companies(a):
+    base = HOME / "companies"
+    active = config().get("active")
+    if a.use:
+        if not (base / a.use / "profile.json").exists():
+            die(f"no company '{a.use}'")
+        cfg = config(); cfg["active"] = a.use; save_config(cfg)
+        print(f"active company: {a.use}")
+        return
+    for p in sorted(base.glob("*/profile.json")) if base.exists() else []:
+        prof = json.loads(p.read_text())
+        mark = "*" if p.parent.name == active else " "
+        print(f"{mark} {p.parent.name:24} {prof.get('name','')} ({prof.get('number','-')})")
+
+
+# -------------------------------------------------------- companies house
+CH_API = "https://api.company-information.service.gov.uk"
+
+
+def ch_get(path: str, key: str) -> dict:
+    req = urllib.request.Request(CH_API + path)
+    token = base64.b64encode(f"{key}:".encode()).decode()
+    req.add_header("Authorization", f"Basic {token}")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read().decode())
+
+
+def cmd_ch_sync(a):
+    key = os.environ.get("COMPANIES_HOUSE_API_KEY")
+    if not key:
+        die("set COMPANIES_HOUSE_API_KEY (free key: https://developer.company-information.service.gov.uk/)")
+    num = a.number.upper().zfill(8) if a.number.isdigit() else a.number.upper()
+    try:
+        p = ch_get(f"/company/{num}", key)
+        officers = ch_get(f"/company/{num}/officers?items_per_page=50", key)
+    except urllib.error.HTTPError as e:
+        die(f"Companies House API: HTTP {e.code} ({'not found' if e.code == 404 else 'check API key'})")
+    slug = a.company or slugify(p.get("company_name", num))
+    c = load_company(slug, required=False) or {"_slug": slug, "done": []}
+    c["_slug"] = slug
+    acc = p.get("accounts", {})
+    ard = acc.get("accounting_reference_date", {})
+    cs = p.get("confirmation_statement", {})
+    c.update({
+        "name": p.get("company_name"),
+        "number": num,
+        "incorporation_date": p.get("date_of_creation"),
+        "company_status": p.get("company_status"),
+        "company_type": p.get("type"),
+        "sic_codes": p.get("sic_codes", []),
+        "registered_office": p.get("registered_office_address", {}),
+    })
+    if ard:
+        c["ard"] = f"{int(ard['month']):02d}-{int(ard['day']):02d}"
+    if acc.get("last_accounts", {}).get("made_up_to"):
+        c["last_accounts_made_up_to"] = acc["last_accounts"]["made_up_to"]
+    c["ch_accounts"] = {"next_made_up_to": acc.get("next_made_up_to"), "next_due": acc.get("next_due"),
+                        "overdue": acc.get("overdue")}
+    c["ch_confirmation_statement"] = {"next_made_up_to": cs.get("next_made_up_to"), "next_due": cs.get("next_due"),
+                                      "last_made_up_to": cs.get("last_made_up_to"), "overdue": cs.get("overdue")}
+    if cs.get("last_made_up_to"):
+        c["last_cs_made_up_to"] = cs["last_made_up_to"]
+    c["directors"] = [o["name"] for o in officers.get("items", [])
+                      if o.get("officer_role") == "director" and not o.get("resigned_on")]
+    c["ch_synced_at"] = TODAY.isoformat()
+    c.setdefault("tracking_since", TODAY.isoformat())
+    for k, v in (("vat_registered", False), ("paye_registered", False), ("director_self_assessment", True),
+                 ("monthly_bookkeeping_reminder", True), ("bookkeeping_day", 7), ("associated_companies", 0)):
+        c.setdefault(k, v)
+    save_company(c)
+    if a.activate or config().get("active") in (None, slug):
+        cfg = config(); cfg["active"] = slug; save_config(cfg)
+    print(json.dumps({k: c.get(k) for k in ("name", "number", "incorporation_date", "company_status", "ard",
+                                            "last_accounts_made_up_to", "ch_accounts", "ch_confirmation_statement",
+                                            "directors")}, indent=2))
+    if acc.get("overdue") or cs.get("overdue"):
+        print("\n!! Companies House shows an OVERDUE filing. Deal with it immediately.")
+
+
+# --------------------------------------------------------------- deadlines
+LINKS = {
+    "accounts": "https://www.gov.uk/file-your-company-annual-accounts",
+    "cs": "https://www.gov.uk/file-your-confirmation-statement-with-companies-house",
+    "ct600": "https://www.gov.uk/company-tax-returns",
+    "ctpay": "https://www.gov.uk/pay-corporation-tax",
+    "vat": "https://www.gov.uk/submit-vat-return",
+    "paye": "https://www.gov.uk/pay-paye-tax",
+    "sa": "https://www.gov.uk/self-assessment-tax-returns/deadlines",
+    "idv": "https://www.gov.uk/guidance/verifying-your-identity-for-companies-house",
+    "ctreg": "https://www.gov.uk/limited-company-formation/set-up-your-company-for-corporation-tax",
+    "p11d": "https://www.gov.uk/employer-reporting-expenses-benefits",
+    "mtd": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax",
+}
+
+
+def ev(eid, date, title, cat, authority, desc="", penalty="", link=""):
+    return {"id": eid, "date": date.isoformat(), "title": title, "category": cat, "authority": authority,
+            "description": desc, "penalty": penalty, "link": link}
+
+
+def accounting_periods(c: dict, horizon: D):
+    """Yield (start, end, is_first) for company accounting periods (periods of account)."""
+    inc = parse_date(c["incorporation_date"])
+    mm, dd = (int(x) for x in c.get("ard", default_ard(inc)).split("-"))
+
+    def ard_in(year):
+        return D(year, mm, min(dd, calendar.monthrange(year, mm)[1]))
+
+    last = parse_date(c.get("last_accounts_made_up_to"))
+    if last:
+        start, first = last + dt.timedelta(days=1), False
+    else:
+        # first period: ends on the first ARD at least ~6 months and at most 18 months after incorporation
+        end = ard_in(inc.year)
+        while end <= add_months(inc, 6, False):
+            end = ard_in(end.year + 1)
+        start, first = inc, True
+        yield start, end, first
+        start, first = end + dt.timedelta(days=1), False
+    while start <= horizon:
+        end = ard_in(start.year)
+        if end < start:
+            end = ard_in(start.year + 1)
+        yield start, end, first
+        start = end + dt.timedelta(days=1)
+
+
+def build_events(c: dict, frm: D, to: D) -> list[dict]:
+    out: list[dict] = []
+    inc = parse_date(c["incorporation_date"])
+    horizon = to + dt.timedelta(days=400)
+    ch_acc = c.get("ch_accounts") or {}
+    ch_next_mut = parse_date(ch_acc.get("next_made_up_to"))
+    ch_next_due = parse_date(ch_acc.get("next_due"))
+
+    # --- annual accounts, CT600, CT payment
+    for start, end, first in accounting_periods(c, horizon):
+        if (end - start).days > 366 + 184:
+            break
+        if first and (end - start).days > 366:
+            acc_due = max(add_months(inc, 21, False), add_months(end, 3))
+        else:
+            acc_due = add_months(end, 9)
+        if ch_next_mut and ch_next_due and end == ch_next_mut:
+            acc_due = ch_next_due
+        label = f"{start:%d %b %Y} – {end:%d %b %Y}"
+        out.append(ev(f"accounts-{end}", acc_due, f"File annual accounts at Companies House (period {label})",
+                      "accounts", "Companies House",
+                      "Prepare statutory accounts (micro-entity FRS 105 / small FRS 102 1A), approve by the board, "
+                      "sign and file. Use /uk-company:accounts.",
+                      "£150 up to 1 month late, rising to £1,500 (doubled if late two years running).",
+                      LINKS["accounts"]))
+        # CT accounting periods: max 12 months each
+        ct_periods = []
+        s = start
+        while s <= end:
+            e = min(add_months(s, 12, False) - dt.timedelta(days=1), end)
+            ct_periods.append((s, e))
+            s = e + dt.timedelta(days=1)
+        file_due = add_months(end, 12, False)
+        for i, (s, e) in enumerate(ct_periods):
+            sfx = f" (CT period {i + 1}/{len(ct_periods)})" if len(ct_periods) > 1 else ""
+            out.append(ev(f"ctpay-{e}", add_months(e, 9, False) + dt.timedelta(days=1),
+                          f"Pay Corporation Tax for period ending {e:%d %b %Y}{sfx}", "corporation_tax", "HMRC",
+                          "Due 9 months + 1 day after the CT period end (companies with profits > £1.5m pay in "
+                          "quarterly instalments instead). Reference: 17-character CT payment reference.",
+                          "Late payment interest runs from the due date.", LINKS["ctpay"]))
+            out.append(ev(f"ct600-{e}", file_due,
+                          f"File Company Tax Return CT600 for period ending {e:%d %b %Y}{sfx}", "corporation_tax",
+                          "HMRC", "CT600 + iXBRL accounts + tax computation via HMRC-recognised software. "
+                          "Use /uk-company:corporation-tax.",
+                          "£100 at day 1, +£100 at 3 months, then 10% of unpaid tax at 6 and 12 months.",
+                          LINKS["ct600"]))
+
+    # --- register for corporation tax
+    ts = parse_date(c.get("trading_start")) or inc
+    if (TODAY - ts).days < 200 and not c.get("ct_registered"):
+        out.append(ev(f"ctreg-{ts}", add_months(ts, 3, False), "Register for Corporation Tax (within 3 months of starting to trade)",
+                      "corporation_tax", "HMRC", "Needs the company UTR (posted to the registered office).",
+                      "Penalty possible if not registered.", LINKS["ctreg"]))
+
+    # --- confirmation statement
+    ch_cs = c.get("ch_confirmation_statement") or {}
+    last_cs = parse_date(c.get("last_cs_made_up_to"))
+    review = add_months(last_cs, 12, False) if last_cs else add_months(inc, 12, False)
+    while review <= horizon:
+        due = review + dt.timedelta(days=14)
+        if parse_date(ch_cs.get("next_made_up_to")) == review and ch_cs.get("next_due"):
+            due = parse_date(ch_cs["next_due"])
+        out.append(ev(f"cs-{review}", due, f"File Confirmation Statement (review date {review:%d %b %Y})",
+                      "companies_house", "Companies House",
+                      "Confirm officers, PSCs, shareholders, SIC codes, registered office and registered email. "
+                      "Since Nov 2025 directors/PSCs must have verified their identity (GOV.UK One Login) to file. "
+                      "Fee payable online (check current fee on gov.uk).",
+                      "Failure is a criminal offence; the company can be struck off.", LINKS["cs"]))
+        if not c.get("directors_idv_verified"):
+            out.append(ev(f"idv-{review}", due, "Make sure every director & PSC has verified identity at Companies House",
+                          "companies_house", "Companies House",
+                          "Verify via GOV.UK One Login, then give the personal code to the company. Required before/with "
+                          "the confirmation statement. Mark done with: ukco.py profile --set directors_idv_verified=true",
+                          "Directors acting without verification commit an offence.", LINKS["idv"]))
+            break
+        review = add_months(review, 12, False)
+
+    # --- VAT
+    if c.get("vat_registered"):
+        freq = (c.get("vat_frequency") or "quarterly").lower()
+        if freq == "monthly":
+            ends = [month_end(y, m) for y in range(frm.year - 1, to.year + 1) for m in range(1, 13)]
+        elif freq == "annual":
+            mm, dd = (int(x) for x in (c.get("vat_annual_year_end") or "03-31").split("-"))
+            ends = [D(y, mm, min(dd, calendar.monthrange(y, mm)[1])) for y in range(frm.year - 1, to.year + 2)]
+        else:
+            first_m = {1: 3, 2: 4, 3: 5}[int(c.get("vat_stagger") or 1)]
+            months = [((first_m - 1 + 3 * k) % 12) + 1 for k in range(4)]
+            ends = [month_end(y, m) for y in range(frm.year - 1, to.year + 2) for m in sorted(months)]
+        for e in ends:
+            due = add_months(e, 2, True) if freq == "annual" else add_months(e, 1, True) + dt.timedelta(days=7)
+            out.append(ev(f"vat-{e}", due, f"Submit VAT return & pay VAT (period ending {e:%d %b %Y})", "vat", "HMRC",
+                          "Submit through Making Tax Digital compatible (or bridging) software. Direct debit is "
+                          "collected 3 working days after the due date. Use /uk-company:vat.",
+                          "Points-based late submission penalties; late payment penalties from day 16 + interest.",
+                          LINKS["vat"]))
+
+    # --- PAYE
+    if c.get("paye_registered"):
+        for y in range(frm.year - 1, to.year + 2):
+            for m in range(1, 13):
+                pay = D(y, m, 22)
+                if c.get("paye_quarterly") and m not in (1, 4, 7, 10):
+                    continue
+                per = "quarter" if c.get("paye_quarterly") else "tax month"
+                out.append(ev(f"payepay-{pay}", pay, f"Pay PAYE/NIC to HMRC (for {per} ending 5 {D(y, m, 5):%b %Y})",
+                              "payroll", "HMRC", "22nd if paying electronically (19th by cheque). If no employees "
+                              "were paid this month, send an EPS by the 19th instead.",
+                              "Late payment penalties and interest.", LINKS["paye"]))
+                if c.get("pay_day"):
+                    pd = D(y, m, min(int(c["pay_day"]), calendar.monthrange(y, m)[1]))
+                    out.append(ev(f"fps-{pd}", pd, "Run payroll and send FPS on or before payday", "payroll", "HMRC",
+                                  "Full Payment Submission via payroll software (e.g. HMRC Basic PAYE Tools). "
+                                  "Use /uk-company:payroll.", "Late filing penalties £100–£400/month.",
+                                  LINKS["paye"]))
+            out.append(ev(f"p60-{y}", D(y, 5, 31), "Give P60s to all employees/directors", "payroll", "HMRC",
+                          "After the final FPS of the tax year (by 19 April).", "", LINKS["paye"]))
+            out.append(ev(f"p11d-{y}", D(y, 7, 6), "Submit P11D / P11D(b) for benefits in kind (if any)", "payroll",
+                          "HMRC", "Skip if no BIKs or all payrolled. Director's loan > £10k interest-free is a BIK.",
+                          "£100 per 50 employees per month late.", LINKS["p11d"]))
+            out.append(ev(f"class1a-{y}", D(y, 7, 22), "Pay Class 1A NIC on benefits in kind (if any)", "payroll",
+                          "HMRC", "", "", LINKS["p11d"]))
+            out.append(ev(f"ea-{y}", D(y, 4, 19), "Claim Employment Allowance for the new tax year via EPS (if eligible)",
+                          "payroll", "HMRC", "Not available if a director is the only employee paid above the "
+                          "secondary threshold.", "", LINKS["paye"]))
+
+    # --- Directors' self assessment & MTD ITSA
+    if c.get("director_self_assessment", True):
+        for y in range(frm.year - 1, to.year + 2):
+            out.append(ev(f"sa-{y}", D(y, 1, 31),
+                          f"Directors: file Self Assessment {y-2}-{str(y-1)[-2:]} and pay balancing payment + 1st payment on account",
+                          "personal_tax", "HMRC", "Dividends above the £500 allowance must be declared. "
+                          "Use /uk-company:director-tax.", "£100 immediately, then daily penalties after 3 months.",
+                          LINKS["sa"]))
+            out.append(ev(f"poa2-{y}", D(y, 7, 31), "Directors: 2nd Self Assessment payment on account", "personal_tax",
+                          "HMRC", "", "Interest on late payment.", LINKS["sa"]))
+            out.append(ev(f"sareg-{y}", D(y, 10, 5), "Register for Self Assessment if newly required for last tax year",
+                          "personal_tax", "HMRC", "Only if a director/shareholder is not already registered.", "",
+                          LINKS["sa"]))
+    if c.get("mtd_itsa"):
+        for y in range(frm.year - 1, to.year + 2):
+            for (m, d_, lab) in ((8, 7, "Q1 (6 Apr–5 Jul)"), (11, 7, "Q2 (6 Jul–5 Oct)"), (2, 7, "Q3 (6 Oct–5 Jan)"),
+                                 (5, 7, "Q4 (6 Jan–5 Apr)")):
+                out.append(ev(f"mtd-{y}-{m}", D(y, m, d_), f"MTD for Income Tax quarterly update {lab}",
+                              "personal_tax", "HMRC", "Only for directors with self-employment/property income "
+                              "above the MTD threshold.", "", LINKS["mtd"]))
+
+    # --- Bookkeeping & internal reminders
+    if c.get("monthly_bookkeeping_reminder", True):
+        bd = int(c.get("bookkeeping_day") or 7)
+        for y in range(frm.year - 1, to.year + 2):
+            for m in range(1, 13):
+                d0 = D(y, m, min(bd, calendar.monthrange(y, m)[1]))
+                out.append(ev(f"books-{d0:%Y-%m}", d0, "Monthly bookkeeping: import bank statement, categorise, save receipts",
+                              "bookkeeping", "Internal", "Use /uk-company:bookkeeping. Keep records for 6 years.", "", ""))
+    if c.get("pension_redeclaration_due"):
+        d0 = parse_date(c["pension_redeclaration_due"])
+        out.append(ev(f"pension-{d0}", d0, "Workplace pension re-declaration of compliance (The Pensions Regulator)",
+                      "payroll", "The Pensions Regulator", "Every 3 years from staging date.", "Fines possible.", ""))
+
+    done = set(c.get("done", []))
+    # routine recurring items dated before tracking started are assumed handled
+    tracked = parse_date(c.get("tracking_since"))
+    routine = {"vat", "payroll", "personal_tax", "bookkeeping"}
+    res = []
+    for e in out:
+        d0 = parse_date(e["date"])
+        if tracked and d0 < tracked and e["category"] in routine:
+            continue
+        # statutory filings (accounts, CT, confirmation statement) stay visible until marked done
+        if (frm <= d0 or e["category"] not in routine) and d0 <= to and e["id"] not in done:
+            e["days_left"] = (d0 - TODAY).days
+            res.append(e)
+    # de-dup by id
+    seen, uniq = set(), []
+    for e in sorted(res, key=lambda x: (x["date"], x["category"])):
+        if e["id"] not in seen:
+            seen.add(e["id"]); uniq.append(e)
+    return uniq
+
+
+def window(a) -> tuple[D, D]:
+    frm = parse_date(a.since) if getattr(a, "since", None) else TODAY - dt.timedelta(days=getattr(a, "overdue_days", 120))
+    to = TODAY + dt.timedelta(days=a.days)
+    return frm, to
+
+
+def filter_cats(events, a):
+    if getattr(a, "category", None):
+        cats = set(a.category.split(","))
+        events = [e for e in events if e["category"] in cats]
+    if getattr(a, "no_bookkeeping", False):
+        events = [e for e in events if e["category"] != "bookkeeping"]
+    return events
+
+
+def cmd_deadlines(a):
+    c = load_company(a.company)
+    events = filter_cats(build_events(c, *window(a)), a)
+    if a.json:
+        print(json.dumps(events, indent=2)); return
+    print(f"{c['name']} ({c.get('number', 'no number')}) — today {TODAY:%d %b %Y}\n")
+    if not events:
+        print("No open deadlines in this window."); return
+    for e in events:
+        dl = e["days_left"]
+        flag = "OVERDUE " if dl < 0 else ("URGENT  " if dl <= 14 else ("soon    " if dl <= 45 else "        "))
+        print(f"{flag}{e['date']}  ({dl:+4d}d)  [{e['authority']}] {e['title']}")
+        if a.verbose:
+            if e["description"]: print(f"{'':30}{e['description']}")
+            if e["penalty"]: print(f"{'':30}Penalty: {e['penalty']}")
+            print(f"{'':30}id: {e['id']}")
+    print("\nMark one done: ukco.py done <id>   (ids shown with -v)")
+
+
+def cmd_done(a):
+    c = load_company(a.company)
+    c.setdefault("done", [])
+    for i in a.ids:
+        if i not in c["done"]:
+            c["done"].append(i)
+    if a.undo:
+        c["done"] = [x for x in c["done"] if x not in a.ids]
+    save_company(c)
+    print(("unmarked: " if a.undo else "marked done: ") + ", ".join(a.ids))
+
+
+# --------------------------------------------------------------- calendar
+def ics_escape(s: str) -> str:
+    return s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def ics_fold(line: str) -> str:
+    b = line.encode()
+    if len(b) <= 75:
+        return line
+    parts, cur = [], b""
+    for ch in line:
+        e = ch.encode()
+        if len(cur) + len(e) > (75 if not parts else 74):
+            parts.append(cur.decode()); cur = b""
+        cur += e
+    parts.append(cur.decode())
+    return "\r\n ".join(parts)
+
+
+def cmd_ics(a):
+    c = load_company(a.company)
+    events = filter_cats(build_events(c, TODAY - dt.timedelta(days=30), TODAY + dt.timedelta(days=a.days)), a)
+    alarms = [int(x) for x in a.alarms.split(",") if x.strip()]
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ukco//UK Company Compliance//EN", "CALSCALE:GREGORIAN",
+         "METHOD:PUBLISH", f"X-WR-CALNAME:{ics_escape(c['name'])} – UK compliance", "X-WR-TIMEZONE:Europe/London"]
+    for e in events:
+        d0 = parse_date(e["date"])
+        uid = hashlib.sha1(f"{c.get('number') or c['_slug']}:{e['id']}".encode()).hexdigest() + "@ukco"
+        desc = "\n".join(x for x in (e["description"], f"Penalty: {e['penalty']}" if e["penalty"] else "",
+                                      e["link"], f"ukco id: {e['id']}") if x)
+        L += ["BEGIN:VEVENT", f"UID:{uid}", f"DTSTAMP:{now}", f"DTSTART;VALUE=DATE:{d0:%Y%m%d}",
+              f"DTEND;VALUE=DATE:{d0 + dt.timedelta(days=1):%Y%m%d}",
+              f"SUMMARY:{ics_escape('[' + c['name'] + '] ' + e['title'])}", f"DESCRIPTION:{ics_escape(desc)}",
+              f"CATEGORIES:{ics_escape(e['category'])}", "TRANSP:TRANSPARENT"]
+        if e["link"]:
+            L.append(f"URL:{e['link']}")
+        for n in ([0] if e["category"] == "bookkeeping" else alarms):
+            L += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{ics_escape(e['title'])}",
+                  f"TRIGGER:-P{n}D" if n else "TRIGGER:PT9H", "END:VALARM"]
+        L.append("END:VEVENT")
+    L.append("END:VCALENDAR")
+    out = Path(a.out or (company_dir(c["_slug"]) / f"{c['_slug']}-deadlines.ics")).expanduser()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\r\n".join(ics_fold(x) for x in L) + "\r\n", encoding="utf-8")
+    print(f"wrote {len(events)} events -> {out}")
+
+
+# ------------------------------------------------------------ calculators
+def corporation_tax(profit: float, period_days: int = 365, associates: int = 0, augmented: float | None = None):
+    ct = RATES["corporation_tax"]
+    if profit <= 0:
+        return {"taxable_profit": profit, "tax": 0.0, "effective_rate": 0.0, "band": "loss"}
+    f = period_days / 365 / (associates + 1)
+    lower, upper = ct["lower_limit"] * f, ct["upper_limit"] * f
+    A = augmented if augmented is not None else profit
+    if A <= lower:
+        tax, band = profit * ct["small_profits_rate"], "small profits rate 19%"
+    elif A >= upper:
+        tax, band = profit * ct["main_rate"], "main rate 25%"
+    else:
+        mr = (upper - A) * (profit / A) * ct["marginal_relief_fraction"]
+        tax, band = profit * ct["main_rate"] - mr, "main rate with marginal relief (26.5% marginal)"
+    return {"taxable_profit": round(profit, 2), "tax": round(tax, 2), "effective_rate": round(tax / profit, 4),
+            "band": band, "lower_limit": round(lower, 2), "upper_limit": round(upper, 2)}
+
+
+def personal_tax(salary: float, dividends: float, other: float = 0.0, year: str | None = None) -> dict:
+    """England/Wales/NI income tax on non-savings income + dividends, and employee NIC on salary."""
+    r = year_rates(year)
+    ns = salary + other
+    total = ns + dividends
+    pa = r["personal_allowance"]
+    if total > r["pa_taper_threshold"]:
+        pa = max(0.0, pa - (total - r["pa_taper_threshold"]) / 2)
+    t_ns = max(0.0, ns - pa)
+    t_div = max(0.0, dividends - max(0.0, pa - ns))
+    brb, add_thr = r["basic_rate_band"], r["additional_rate_threshold"]
+    bands = [(0, brb, "basic"), (brb, add_thr, "higher"), (add_thr, float("inf"), "additional")]
+
+    def slice_tax(start, amount, rates):
+        tax, pos, rem = 0.0, start, amount
+        for lo, hi, name in bands:
+            if rem <= 0: break
+            if pos >= hi: continue
+            take = min(rem, hi - max(pos, lo))
+            tax += take * rates[name]; pos += take; rem -= take
+        return tax
+
+    it_ns = slice_tax(0, t_ns, r["income_tax"])
+    allowance = min(r["dividend_allowance"], t_div)
+    it_div = slice_tax(t_ns + allowance, t_div - allowance, r["dividend_tax"])
+    n = r["employee_nic"]
+    ee_nic = max(0.0, min(salary, n["upper_earnings_limit"]) - n["primary_threshold"]) * n["main_rate"] + \
+        max(0.0, salary - n["upper_earnings_limit"]) * n["upper_rate"]
+    return {"personal_allowance": round(pa, 2), "income_tax_on_salary_other": round(it_ns, 2),
+            "dividend_tax": round(it_div, 2), "employee_nic": round(ee_nic, 2),
+            "total": round(it_ns + it_div + ee_nic, 2)}
+
+
+def employer_nic(salary: float, year=None) -> float:
+    e = year_rates(year)["employer_nic"]
+    return max(0.0, salary - e["secondary_threshold"]) * e["rate"]
+
+
+def cmd_ct(a):
+    res = corporation_tax(a.profit, a.period_days, a.associates)
+    print(json.dumps(res, indent=2) if a.json else
+          f"Taxable profit {gbp(res['taxable_profit'])} -> CT {gbp(res['tax'])} "
+          f"({res['effective_rate']*100:.2f}%, {res['band']})")
+
+
+def cmd_personal(a):
+    res = personal_tax(a.salary, a.dividends, a.other, a.year)
+    print(json.dumps(res, indent=2))
+
+
+def plan(profit, salary, n, ea, associates, other, year, retain=0.0):
+    er = employer_nic(salary, year)
+    ea_amt = year_rates(year)["employer_nic"]["employment_allowance"] if ea else 0
+    er_total = max(0.0, er * n - ea_amt)
+    taxable = profit - n * salary - er_total
+    if taxable < -0.005:
+        return None  # salary + employer NIC would exceed profit
+    ct = corporation_tax(taxable, 365, associates)["tax"] if taxable > 0 else 0.0
+    distributable = max(0.0, taxable - ct - retain)
+    div = distributable / n
+    pt = personal_tax(salary, div, other, year)
+    take = salary + div - pt["total"]
+    return {"salary_each": round(salary, 2), "dividend_each": round(div, 2), "employer_nic_total": round(er_total, 2),
+            "corporation_tax": round(ct, 2), "personal_tax_each": pt, "take_home_each": round(take, 2),
+            "total_tax_all": round(ct + er_total + n * pt["total"], 2)}
+
+
+def cmd_salary_dividend(a):
+    year = a.year
+    r = year_rates(year)
+    cands = {"zero salary": 0.0, "secondary threshold": r["employer_nic"]["secondary_threshold"],
+             "lower earnings limit": r["lower_earnings_limit"], "personal allowance": r["personal_allowance"]}
+    rows = {k: plan(a.profit, v, a.directors, a.employment_allowance, a.associates, a.other, year, a.retain)
+            for k, v in cands.items()}
+    rows = {k: v for k, v in rows.items() if v}
+    tries = (plan(a.profit, s, a.directors, a.employment_allowance, a.associates, a.other, year, a.retain)
+             for s in range(0, int(min(a.profit / max(a.directors, 1), 150000)) + 1, 10))
+    best = max((t for t in tries if t), key=lambda x: x["take_home_each"])
+    rows["optimal (search)"] = best
+    if a.json:
+        print(json.dumps(rows, indent=2)); return
+    print(f"Profit before director pay {gbp(a.profit)}, {a.directors} director-shareholder(s), "
+          f"EA={'yes' if a.employment_allowance else 'no'}, other income each {gbp(a.other)}, retain {gbp(a.retain)}\n")
+    print(f"{'strategy':24}{'salary':>12}{'dividend':>12}{'CT':>11}{'erNIC':>10}{'pers.tax':>11}{'take-home':>12}")
+    for k, v in rows.items():
+        print(f"{k:24}{gbp(v['salary_each']):>12}{gbp(v['dividend_each']):>12}{gbp(v['corporation_tax']):>11}"
+              f"{gbp(v['employer_nic_total']):>10}{gbp(v['personal_tax_each']['total']):>11}{gbp(v['take_home_each']):>12}")
+    print("\nAssumes all post-tax profit (less --retain) paid as dividends, England/Wales/NI rates, no student loan / "
+          "pension. Salary must be paid through PAYE (RTI). Dividends need distributable reserves.")
+
+
+def cmd_vat_calc(a):
+    v = RATES["vat"]
+    if a.flat_rate:
+        turnover_gross = a.sales_net * (1 + v["standard_rate"])
+        due = turnover_gross * a.flat_rate / 100
+        lct = a.goods_costs < max(turnover_gross * 0.02, 0) or a.goods_costs < 1000 / 4 * (a.months / 3)
+        print(json.dumps({"scheme": "flat rate", "gross_turnover": round(turnover_gross, 2), "vat_due": round(due, 2),
+                          "vat_charged": round(a.sales_net * v["standard_rate"], 2),
+                          "limited_cost_trader_test_fails": bool(lct),
+                          "note": "If limited cost trader, use 16.5%."}, indent=2))
+        return
+    out_vat = a.sales_net * v["standard_rate"] if a.output_vat is None else a.output_vat
+    in_vat = a.input_vat
+    print(json.dumps({"box1": round(out_vat, 2), "box2": 0, "box3": round(out_vat, 2), "box4": round(in_vat, 2),
+                      "box5": round(out_vat - in_vat, 2), "box6": round(a.sales_net), "box7": round(a.purchases_net),
+                      "box8": 0, "box9": 0}, indent=2))
+
+
+def cmd_rates(a):
+    print(json.dumps({"tax_year": a.year or tax_year_of(TODAY), **year_rates(a.year),
+                      "corporation_tax": RATES["corporation_tax"], "vat": RATES["vat"],
+                      "verify": RATES["_verify"]}, indent=2))
+
+
+# ---------------------------------------------------------------- ledger
+LEDGER_FIELDS = ["id", "date", "description", "amount", "category", "vat", "notes", "source"]
+CATEGORIES = {
+    # income
+    "sales": ("income", "Turnover"), "other_income": ("income", "Other income"),
+    "interest_income": ("income", "Interest received (taxable)"),
+    # allowable expenses
+    "cost_of_sales": ("expense", "Cost of sales"), "subcontractors": ("expense", "Subcontractors"),
+    "salaries": ("expense", "Net wages/salaries paid"), "paye_nic": ("expense", "PAYE/NIC paid to HMRC"),
+    "employer_pension": ("expense", "Employer pension contributions"), "rent": ("expense", "Rent & rates"),
+    "utilities": ("expense", "Utilities"), "phone_internet": ("expense", "Phone & internet"),
+    "software": ("expense", "Software & subscriptions"), "office": ("expense", "Office costs & stationery"),
+    "travel": ("expense", "Travel"), "mileage": ("expense", "Mileage allowance (45p/25p)"),
+    "subsistence": ("expense", "Subsistence (business travel)"), "advertising": ("expense", "Advertising & marketing"),
+    "professional_fees": ("expense", "Legal & professional fees"), "bank_charges": ("expense", "Bank charges"),
+    "insurance": ("expense", "Insurance"), "training": ("expense", "Training"),
+    "equipment_small": ("expense", "Small equipment"), "repairs": ("expense", "Repairs & maintenance"),
+    "use_of_home": ("expense", "Use of home (£6/week or agreed rent)"), "interest_paid": ("expense", "Interest paid"),
+    "staff_welfare": ("expense", "Staff welfare / annual party (≤£150pp)"), "sundry": ("expense", "Sundry"),
+    "companies_house_fees": ("expense", "Companies House fees"),
+    # disallowable for CT (still P&L expenses)
+    "entertainment": ("disallowable", "Client entertainment (not deductible)"),
+    "fines": ("disallowable", "Fines & penalties (not deductible)"),
+    "depreciation": ("disallowable", "Depreciation (add back; claim capital allowances)"),
+    "donations": ("disallowable", "Non-charity donations"),
+    # balance sheet / non-P&L
+    "capex": ("capital", "Fixed assets (capital allowances / AIA)"),
+    "dividends_paid": ("equity", "Dividends paid"), "share_capital": ("equity", "Share capital introduced"),
+    "director_loan": ("dla", "Director's loan account (+ director lends / − director withdraws)"),
+    "vat_payment": ("tax", "VAT paid to / refunded by HMRC"), "ct_payment": ("tax", "Corporation tax paid"),
+    "loan": ("liability", "Loan received / repaid"), "transfer": ("transfer", "Transfer between own accounts"),
+    "uncategorised": ("unknown", "Needs categorising"),
+}
+
+
+def ledger_path(c) -> Path:
+    return company_dir(c["_slug"]) / "ledger.csv"
+
+
+def rules_path(c) -> Path:
+    return company_dir(c["_slug"]) / "rules.json"
+
+
+def read_ledger(c) -> list[dict]:
+    p = ledger_path(c)
+    if not p.exists():
+        return []
+    with p.open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def write_ledger(c, rows):
+    p = ledger_path(c)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    rows.sort(key=lambda r: (r["date"], r["id"]))
+    with p.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=LEDGER_FIELDS)
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: r.get(k, "") for k in LEDGER_FIELDS})
+
+
+def parse_amount(s: str) -> float:
+    s = (s or "").strip().replace("£", "").replace(",", "")
+    if not s:
+        return 0.0
+    neg = s.startswith("(") and s.endswith(")")
+    v = float(s.strip("()"))
+    return -v if neg else v
+
+
+def parse_any_date(s: str, fmt: str | None) -> D:
+    s = s.strip()
+    for f in [fmt] if fmt else ["%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%d %b %Y", "%d/%m/%y", "%d %B %Y", "%d.%m.%Y",
+                                 "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"]:
+        try:
+            return dt.datetime.strptime(s, f).date()
+        except ValueError:
+            continue
+    die(f"cannot parse date '{s}' (use --date-format)")
+
+
+def find_col(headers, *cands):
+    low = {h.lower().strip(): h for h in headers}
+    for c in cands:
+        for h_low, h in low.items():
+            if c == h_low or c in h_low:
+                return h
+    return None
+
+
+def apply_rules(c, rows) -> int:
+    rp = rules_path(c)
+    rules = json.loads(rp.read_text()) if rp.exists() else []
+    n = 0
+    for r in rows:
+        if r.get("category") not in ("", "uncategorised", None):
+            continue
+        for rule in rules:
+            if re.search(rule["pattern"], r["description"], re.I):
+                amt = float(r["amount"])
+                if rule.get("sign") == "in" and amt < 0 or rule.get("sign") == "out" and amt > 0:
+                    continue
+                r["category"] = rule["category"]
+                if rule.get("vat_rate") is not None and not r.get("vat"):
+                    rate = float(rule["vat_rate"])
+                    r["vat"] = f"{abs(amt) * rate / (1 + rate):.2f}"
+                n += 1
+                break
+    return n
+
+
+def cmd_ledger(a):
+    c = load_company(a.company)
+    rows = read_ledger(c)
+    if a.action == "import":
+        with open(a.file, newline="", encoding="utf-8-sig") as f:
+            reader = csv.DictReader(f)
+            hdr = reader.fieldnames or []
+            dcol = a.date_col or find_col(hdr, "date", "transaction date", "posted")
+            desc = a.desc_col or find_col(hdr, "description", "details", "narrative", "reference", "name", "payee", "memo")
+            amt = a.amount_col or find_col(hdr, "amount", "value")
+            inc = a.in_col or find_col(hdr, "paid in", "money in", "credit", "in")
+            outc = a.out_col or find_col(hdr, "paid out", "money out", "debit", "out")
+            if not dcol or not desc or not (amt or (inc and outc)):
+                die(f"could not detect columns in {hdr}; pass --date-col/--desc-col/--amount-col or --in-col/--out-col")
+            existing = {r["id"] for r in rows}
+            added = 0
+            for raw in reader:
+                if not (raw.get(dcol) or "").strip():
+                    continue
+                d0 = parse_any_date(raw[dcol], a.date_format)
+                v = parse_amount(raw[amt]) if amt else parse_amount(raw.get(inc)) - parse_amount(raw.get(outc))
+                if a.invert:
+                    v = -v
+                text = (raw.get(desc) or "").strip()
+                rid = hashlib.sha1(f"{d0}|{text}|{v:.2f}|{a.account}".encode()).hexdigest()[:10]
+                if rid in existing:
+                    continue
+                existing.add(rid)
+                rows.append({"id": rid, "date": d0.isoformat(), "description": text, "amount": f"{v:.2f}",
+                             "category": "uncategorised", "vat": "", "notes": "", "source": a.account})
+                added += 1
+            n = apply_rules(c, rows)
+            write_ledger(c, rows)
+            print(f"imported {added} new transactions ({n} auto-categorised by rules). Ledger: {ledger_path(c)}")
+    elif a.action == "add":
+        d0 = parse_date(a.date) or TODAY
+        rid = hashlib.sha1(f"{d0}|{a.description}|{a.amount}|manual|{len(rows)}".encode()).hexdigest()[:10]
+        if a.category not in CATEGORIES:
+            die(f"unknown category. Choose from: {', '.join(CATEGORIES)}")
+        rows.append({"id": rid, "date": d0.isoformat(), "description": a.description, "amount": f"{a.amount:.2f}",
+                     "category": a.category, "vat": f"{a.vat:.2f}" if a.vat else "", "notes": a.notes or "",
+                     "source": "manual"})
+        write_ledger(c, rows)
+        print(f"added {rid}")
+    elif a.action == "list":
+        sel = [r for r in rows if not a.uncategorised or r["category"] in ("", "uncategorised")]
+        if a.from_:
+            sel = [r for r in sel if r["date"] >= a.from_]
+        if a.to:
+            sel = [r for r in sel if r["date"] <= a.to]
+        if a.json:
+            print(json.dumps(sel[-a.limit:], indent=2)); return
+        for r in sel[-a.limit:]:
+            print(f"{r['id']}  {r['date']}  {float(r['amount']):>11,.2f}  {r['category']:18} {r['description'][:60]}")
+        print(f"\n{len(sel)} rows")
+    elif a.action == "set":
+        # a.items: "id=category[:vat]" ...
+        idx = {r["id"]: r for r in rows}
+        for item in a.items:
+            rid, _, rest = item.partition("=")
+            cat, _, vat = rest.partition(":")
+            if rid not in idx:
+                die(f"no row {rid}")
+            if cat not in CATEGORIES:
+                die(f"unknown category '{cat}'. Choose from: {', '.join(CATEGORIES)}")
+            idx[rid]["category"] = cat
+            if vat:
+                idx[rid]["vat"] = vat
+        write_ledger(c, rows)
+        print(f"updated {len(a.items)} rows")
+    elif a.action == "rule":
+        rp = rules_path(c)
+        rules = json.loads(rp.read_text()) if rp.exists() else []
+        if a.pattern:
+            if a.category not in CATEGORIES:
+                die(f"unknown category. Choose from: {', '.join(CATEGORIES)}")
+            rules.append({"pattern": a.pattern, "category": a.category, "sign": a.sign,
+                          "vat_rate": a.vat_rate})
+            rp.parent.mkdir(parents=True, exist_ok=True)
+            rp.write_text(json.dumps(rules, indent=2))
+            n = apply_rules(c, rows); write_ledger(c, rows)
+            print(f"rule added; {n} rows categorised")
+        else:
+            print(json.dumps(rules, indent=2))
+    elif a.action == "categories":
+        for k, (kind, label) in CATEGORIES.items():
+            print(f"{k:22} {kind:12} {label}")
+    elif a.action == "report":
+        ledger_report(c, rows, a)
+
+
+def ledger_report(c, rows, a):
+    frm, to = a.from_ or "0000", a.to or "9999"
+    sel = [r for r in rows if frm <= r["date"] <= to]
+    vat_reg = bool(c.get("vat_registered")) and (c.get("vat_scheme") or "standard") != "flat_rate"
+    sums: dict[str, float] = {}
+    out_vat = in_vat = box6 = box7 = 0.0
+    for r in sel:
+        amt = float(r["amount"])
+        vat = float(r["vat"] or 0)
+        cat = r["category"] or "uncategorised"
+        kind = CATEGORIES.get(cat, ("unknown",))[0]
+        net = amt - (vat if amt > 0 else -vat) if vat_reg else amt
+        sums[cat] = sums.get(cat, 0.0) + net
+        if vat_reg and kind in ("income",):
+            out_vat += vat; box6 += net
+        elif vat_reg and kind in ("expense", "disallowable", "capital") and cat not in ("salaries", "paye_nic", "employer_pension"):
+            in_vat += vat; box7 += -net
+    kinds = lambda k: {cat: v for cat, v in sums.items() if CATEGORIES.get(cat, ("unknown",))[0] == k}
+    income, exp, dis, cap = kinds("income"), kinds("expense"), kinds("disallowable"), kinds("capital")
+    turnover = sum(income.values())
+    expenses = -sum(exp.values()) - sum(dis.values())
+    profit = turnover - expenses
+    addbacks = -sum(dis.values())
+    capex = -sum(cap.values())
+    taxable = profit + addbacks - max(0.0, capex)
+    days = ((parse_date(a.to) or TODAY) - (parse_date(a.from_) or (parse_date(sel[0]["date"]) if sel else TODAY))).days + 1
+    ct = corporation_tax(taxable, min(max(days, 1), 365), int(c.get("associated_companies") or 0))
+    dla = sum(float(r["amount"]) for r in rows if r["category"] == "director_loan" and r["date"] <= to)
+    divs = -sums.get("dividends_paid", 0.0)
+    unc = [r for r in sel if r["category"] in ("", "uncategorised")]
+    rep = {
+        "period": {"from": a.from_, "to": a.to}, "vat_registered_net_figures": vat_reg,
+        "income": {k: round(v, 2) for k, v in income.items()}, "turnover": round(turnover, 2),
+        "expenses": {k: round(-v, 2) for k, v in {**exp, **dis}.items()}, "total_expenses": round(expenses, 2),
+        "accounting_profit_cash_basis": round(profit, 2), "disallowable_addbacks": round(addbacks, 2),
+        "capital_expenditure_AIA": round(capex, 2), "taxable_profit_estimate": round(taxable, 2),
+        "corporation_tax_estimate": ct, "dividends_paid": round(divs, 2),
+        "post_tax_profit_estimate": round(profit - ct["tax"], 2),
+        "directors_loan_balance": round(dla, 2),
+        "uncategorised_count": len(unc),
+    }
+    if vat_reg:
+        rep["vat_boxes_estimate"] = {"box1": round(out_vat, 2), "box4": round(in_vat, 2),
+                                     "box5": round(out_vat - in_vat, 2), "box6": round(box6), "box7": round(box7)}
+    warnings = []
+    if unc:
+        warnings.append(f"{len(unc)} uncategorised transactions — figures incomplete.")
+    if dla < 0:
+        r = year_rates()
+        warnings.append(f"Director's loan account overdrawn by {gbp(-dla)}: repay within 9 months of year end or "
+                        f"s455 tax at {r['s455_rate']*100:.2f}% applies; over £10,000 is a benefit in kind.")
+    if divs > max(0.0, profit - ct["tax"]) and divs > 0:
+        warnings.append("Dividends exceed this period's post-tax profit — check distributable reserves "
+                        "(brought-forward retained earnings) or they may be unlawful (treated as DLA).")
+    if not c.get("vat_registered") and turnover > 0:
+        warnings.append("Monitor rolling 12-month taxable turnover against the £90,000 VAT threshold.")
+    rep["warnings"] = warnings
+    rep["note"] = ("Cash-basis approximation from bank transactions. Statutory accounts need accruals "
+                   "(debtors, creditors, prepayments, accruals, depreciation, closing bank balance check).")
+    if a.json:
+        print(json.dumps(rep, indent=2)); return
+    print(f"P&L {a.from_ or 'start'} → {a.to or 'today'}  ({'net of VAT' if vat_reg else 'gross'})")
+    for k, v in rep["income"].items(): print(f"  {CATEGORIES[k][1]:46}{gbp(v):>14}")
+    print(f"  {'TURNOVER':46}{gbp(turnover):>14}")
+    for k, v in rep["expenses"].items(): print(f"  {CATEGORIES.get(k, ('', k))[1]:46}{gbp(v):>14}")
+    print(f"  {'TOTAL EXPENSES':46}{gbp(expenses):>14}")
+    print(f"  {'PROFIT BEFORE TAX':46}{gbp(profit):>14}")
+    print(f"  {'+ disallowable add-backs':46}{gbp(addbacks):>14}")
+    print(f"  {'− capital allowances (AIA)':46}{gbp(-capex):>14}")
+    print(f"  {'TAXABLE PROFIT (est.)':46}{gbp(taxable):>14}")
+    print(f"  {'Corporation tax (est.) ' + ct.get('band', ''):46}{gbp(ct['tax']):>14}")
+    print(f"  {'Dividends paid':46}{gbp(divs):>14}")
+    print(f"  {'Director loan balance (+ owed to director)':46}{gbp(dla):>14}")
+    if vat_reg:
+        print("  VAT (est.): " + ", ".join(f"{k}={v}" for k, v in rep["vat_boxes_estimate"].items()))
+    for w in warnings: print(f"  ! {w}")
+
+
+# ------------------------------------------------------------------ hook
+def cmd_hook(a):
+    """SessionStart hook: short reminder; never fails."""
+    try:
+        c = load_company(required=False)
+        if not c:
+            return
+        events = [e for e in build_events(c, TODAY - dt.timedelta(days=120), TODAY + dt.timedelta(days=a.days))]
+        urgent = [e for e in events if e["category"] != "bookkeeping" or e["days_left"] <= 3]
+        if not urgent:
+            return
+        over = [e for e in urgent if e["days_left"] < 0]
+        lines = [f"{'OVERDUE' if e['days_left'] < 0 else str(e['days_left']) + 'd'}: {e['date']} {e['title']}"
+                 for e in urgent[:8]]
+        head = f"UK compliance — {c['name']}: {len(over)} overdue, {len(urgent) - len(over)} due in {a.days} days"
+        msg = head + "\n" + "\n".join("  • " + l for l in lines)
+        ctx = (f"[uk-company plugin] Upcoming statutory deadlines for the user's UK company {c['name']} "
+               f"(today {TODAY}). Mention these briefly to the user at a natural point if relevant, in their language; "
+               f"overdue items are urgent. Ids can be marked done with `ukco.py done <id>`.\n"
+               + "\n".join(f"- {e['date']} ({e['days_left']:+d}d) [{e['authority']}] {e['title']} (id {e['id']})"
+                           for e in urgent))
+        print(json.dumps({"systemMessage": msg,
+                          "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}))
+    except Exception as e:  # never break the session
+        print(json.dumps({"systemMessage": f"uk-company reminder skipped: {e}"}))
+
+
+# ------------------------------------------------------------------- cli
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="ukco", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--company", help="company slug (default: active)")
+    sp = p.add_subparsers(dest="cmd", required=True)
+
+    s = sp.add_parser("init", help="create/update a company profile")
+    s.add_argument("--name"); s.add_argument("--number"); s.add_argument("--incorporation-date", dest="incorporation_date")
+    s.add_argument("--json", help="JSON object of profile fields"); s.add_argument("--set", nargs="*", help="key=value")
+    s.add_argument("--activate", action="store_true"); s.set_defaults(fn=cmd_init)
+
+    s = sp.add_parser("profile", help="show/update the active profile")
+    s.add_argument("--set", nargs="*", help="key=value"); s.set_defaults(fn=cmd_profile)
+
+    s = sp.add_parser("companies", help="list companies / switch active"); s.add_argument("--use")
+    s.set_defaults(fn=cmd_companies)
+
+    s = sp.add_parser("ch-sync", help="pull data from Companies House API (needs COMPANIES_HOUSE_API_KEY)")
+    s.add_argument("number"); s.add_argument("--activate", action="store_true"); s.set_defaults(fn=cmd_ch_sync)
+
+    for name, fn in (("deadlines", cmd_deadlines),):
+        s = sp.add_parser(name, help="list upcoming & overdue deadlines")
+        s.add_argument("--days", type=int, default=120); s.add_argument("--since")
+        s.add_argument("--overdue-days", type=int, default=120)
+        s.add_argument("--category", help="comma list: accounts,corporation_tax,companies_house,vat,payroll,personal_tax,bookkeeping")
+        s.add_argument("--no-bookkeeping", action="store_true")
+        s.add_argument("--json", action="store_true"); s.add_argument("-v", "--verbose", action="store_true")
+        s.set_defaults(fn=fn)
+
+    s = sp.add_parser("done", help="mark deadline ids as done"); s.add_argument("ids", nargs="+")
+    s.add_argument("--undo", action="store_true"); s.set_defaults(fn=cmd_done)
+
+    s = sp.add_parser("ics", help="export deadlines to an .ics calendar file (Apple/Google/Outlook)")
+    s.add_argument("--out"); s.add_argument("--days", type=int, default=400)
+    s.add_argument("--alarms", default="14,3,1", help="reminder days before, comma list")
+    s.add_argument("--category"); s.add_argument("--no-bookkeeping", action="store_true"); s.set_defaults(fn=cmd_ics)
+
+    s = sp.add_parser("ct", help="corporation tax calculator"); s.add_argument("--profit", type=float, required=True)
+    s.add_argument("--period-days", type=int, default=365); s.add_argument("--associates", type=int, default=0)
+    s.add_argument("--json", action="store_true"); s.set_defaults(fn=cmd_ct)
+
+    s = sp.add_parser("personal-tax", help="director income tax + NIC on salary/dividends")
+    s.add_argument("--salary", type=float, default=0); s.add_argument("--dividends", type=float, default=0)
+    s.add_argument("--other", type=float, default=0); s.add_argument("--year"); s.set_defaults(fn=cmd_personal)
+
+    s = sp.add_parser("salary-dividend", help="optimal director salary/dividend split")
+    s.add_argument("--profit", type=float, required=True, help="company profit before director salary")
+    s.add_argument("--directors", type=int, default=1); s.add_argument("--other", type=float, default=0)
+    s.add_argument("--employment-allowance", action="store_true"); s.add_argument("--associates", type=int, default=0)
+    s.add_argument("--retain", type=float, default=0); s.add_argument("--year"); s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_salary_dividend)
+
+    s = sp.add_parser("vat-calc", help="VAT return boxes / flat rate")
+    s.add_argument("--sales-net", type=float, default=0); s.add_argument("--purchases-net", type=float, default=0)
+    s.add_argument("--output-vat", type=float); s.add_argument("--input-vat", type=float, default=0)
+    s.add_argument("--flat-rate", type=float, help="flat rate %%"); s.add_argument("--goods-costs", type=float, default=0)
+    s.add_argument("--months", type=int, default=3); s.set_defaults(fn=cmd_vat_calc)
+
+    s = sp.add_parser("rates", help="show tax rates in use"); s.add_argument("--year"); s.set_defaults(fn=cmd_rates)
+
+    s = sp.add_parser("ledger", help="bookkeeping ledger")
+    s.add_argument("action", choices=["import", "add", "list", "set", "rule", "categories", "report"])
+    s.add_argument("file", nargs="?"); s.add_argument("--account", default="bank")
+    s.add_argument("--date-col"); s.add_argument("--desc-col"); s.add_argument("--amount-col")
+    s.add_argument("--in-col"); s.add_argument("--out-col"); s.add_argument("--date-format")
+    s.add_argument("--invert", action="store_true", help="flip sign (if export shows spending as positive)")
+    s.add_argument("--date"); s.add_argument("--description"); s.add_argument("--amount", type=float)
+    s.add_argument("--category"); s.add_argument("--vat", type=float); s.add_argument("--notes")
+    s.add_argument("--uncategorised", action="store_true"); s.add_argument("--limit", type=int, default=200)
+    s.add_argument("--from", dest="from_"); s.add_argument("--to"); s.add_argument("--json", action="store_true")
+    s.add_argument("--items", nargs="*", default=[], help="for set: id=category[:vat]")
+    s.add_argument("--pattern"); s.add_argument("--sign", choices=["in", "out"]); s.add_argument("--vat-rate", type=float)
+    s.set_defaults(fn=cmd_ledger)
+
+    s = sp.add_parser("hook-session-start", help=argparse.SUPPRESS); s.add_argument("--days", type=int, default=30)
+    s.set_defaults(fn=cmd_hook)
+
+    a = p.parse_args(argv)
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()
