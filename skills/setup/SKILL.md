@@ -18,6 +18,8 @@ Always reply in the user's language (Turkish if they write Turkish), but keep of
 
 ## Steps
 
+0. **Use what mail-watch already found.** If the hourly mail-watch ran before a profile existed, it kept identifiers in the unassigned store: run `$UKCO knowledge status`; if the dir is `~/.ukco/knowledge` (or `unassigned_knowledge_exists` is true) read `$UKCO knowledge show identifiers` and `$UKCO knowledge index`. Use the company name, CRN, ARD, UTR, VAT number, PAYE reference and due dates there to pre-fill the questions below (confirm values marked `(unverified)` with the user). After the profile is created, run `$UKCO knowledge adopt` to move that knowledge under the company.
+
 1. **Fastest path – Companies House API.** If the user has (or will get) a free API key from https://developer.company-information.service.gov.uk/ :
    ```bash
    COMPANIES_HOUSE_API_KEY=... $UKCO ch-sync <company number> --activate
@@ -58,6 +60,12 @@ Always reply in the user's language (Turkish if they write Turkish), but keep of
      ```
      Every week the job runs `claude -p` with the `weekly-update` skill. It scans GOV.UK, HMRC and Companies House for new rates and rules, updates `rates.json` and the guidance from official sources only, refreshes the installed plugin, and emails a digest when something changed or a deadline is close.
    - Offer to run it once now: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-weekly.sh run-now`. It takes a few minutes.
+
+7. **Hourly mail-watch (optional, recommended).** Offer to install it. Every hour it searches Gmail **read-only** for HMRC, Companies House, GOV.UK One Login, bank / accountant / payroll / pension mail and the company's name and numbers, then keeps a compact knowledge store (`~/.ukco/companies/<slug>/knowledge/INDEX.md` + topic files) and raises desktop alerts for urgent items (penalties, strike-off, enquiries, deadlines ≤ 7 days, suspected phishing). It never sends email; its findings go into the weekly digest. Cost: 24 short headless runs a day on Haiku (most runs find nothing new and stop early).
+   ```bash
+   bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-mailwatch.sh install      # hourly
+   bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-mailwatch.sh run-now      # first run scans the last 30 days
+   ```
 
 ## Honesty
 

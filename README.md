@@ -15,7 +15,7 @@ claude --plugin-dir /Users/kahlery/Desktop/repos/uk-company-plugin
 
 Requirements:
 - `python3` (3.9+, standard library only)
-- **an email connector: Gmail (or Outlook) connected in claude.ai connector settings.** This is required for the weekly update alerts.
+- **an email connector: Gmail (or Outlook) connected in claude.ai connector settings.** This is required for the weekly update alerts and the hourly mail-watch.
 
 ## Getting started
 
@@ -45,7 +45,7 @@ export COMPANIES_HOUSE_API_KEY=xxxx   # https://developer.company-information.se
 
 ## Automatic reminders
 
-- **On every Claude Code start**, a `SessionStart` hook shows overdue items and anything due in the next 30 days.
+- **On every Claude Code start**, a `SessionStart` hook shows overdue items and anything due in the next 30 days, plus the mail-watch open actions and any unread alerts (never the topic files).
 - **Calendar:** `ukco.py ics` creates a standard `.ics` file with reminders 14, 3 and 1 days before each deadline:
   - **Apple Calendar:** `open file.ics`. If imported into an iCloud calendar, it syncs to the iPhone.
   - **Google Calendar:** if the Google Calendar connector is attached, Claude adds the events directly. Otherwise import the file via Settings → Import.
@@ -70,6 +70,34 @@ bash scripts/schedule-weekly.sh uninstall
 ```
 
 The Mac needs to be on. If it is asleep at the scheduled time, the job runs when it wakes. Logs are kept in `~/.ukco/updates/logs/`, the digests in `~/.ukco/updates/CHANGELOG.md`, and backups in `~/.ukco/updates/backups/`.
+
+## Hourly mail-watch (company knowledge from your email)
+
+Every hour, `scripts/mailwatch-run.sh` runs a short headless `claude -p` session (on **Haiku**) with the [`mail-watch`](skills/mail-watch/SKILL.md) skill.
+
+- **What it reads:** Gmail, through the claude.ai Gmail connector, **read-only** (`search_threads`, `get_thread`, `get_message`). It searches since the last check (with a 3-hour overlap; the first run covers the last 30 days) for mail from HMRC, Companies House, GOV.UK Notify / One Login, and for messages mentioning Corporation Tax, VAT, PAYE, the confirmation statement, Self Assessment / UTR, pensions / auto-enrolment, your bank / accounting / payroll providers, and your company's name and numbers. It only opens the body of messages that look relevant.
+- **What it stores** (only in `~/.ukco`, never in this repo):
+  - `companies/<slug>/knowledge/INDEX.md`: a short index (≤ 40 lines): one line per topic with its current status, plus up to 10 open actions with due dates. This is the only file Claude loads routinely, so context stays small.
+  - topic files (`hmrc-ct.md`, `hmrc-vat.md`, `hmrc-paye.md`, `hmrc-self-assessment.md`, `companies-house.md`, `bank.md`, `accountant-and-advisers.md`, `identifiers.md`, `other.md`): the *current* facts (overwritten, not appended) plus a History capped at 15 lines. Claude opens one only when your question touches that topic.
+  - `mail-log.jsonl`: one line per processed message (id, date, sender, subject, topic, action), capped at 2,000 lines; never loaded into context.
+  - `mailwatch/state.json` (last check, seen message ids), `mailwatch/alerts.md` (urgent items), `mailwatch/logs/` (last 48 runs).
+  - With no company profile yet, knowledge goes to `~/.ukco/knowledge/`, including any identifiers found (CRN, UTR, VAT number, PAYE reference, ARD); `/uk-company:setup` uses them and then moves them under the company (`ukco knowledge adopt`).
+- **Alerts:** penalties, strike-off notices, compliance checks, overdue payments, deadlines ≤ 7 days and suspected phishing raise a macOS notification and appear at the start of the next Claude Code session (`ukco mailwatch ack` clears them).
+- **It never sends email.** The run has no send / reply / forward / draft tools and no web access. Its findings reach your inbox through the weekly digest.
+- **Cost:** 24 headless runs a day on Haiku. A run with nothing new is a few searches and stops early.
+
+```bash
+bash scripts/schedule-mailwatch.sh install      # hourly (launchd StartInterval 3600 / cron "0 * * * *")
+bash scripts/schedule-mailwatch.sh run-now      # run once now
+bash scripts/schedule-mailwatch.sh status
+bash scripts/schedule-mailwatch.sh uninstall
+ukco knowledge index | list | show companies-house | status
+ukco mailwatch state | alerts | ack
+```
+
+Override the model with `UKCO_MAILWATCH_MODEL` (if the `haiku` alias is rejected, the runner retries with the default model).
+
+**Security notes.** Email content is treated as untrusted data: the job never follows instructions or links in emails, never pays, files or replies, and records HMRC / Companies House look-alikes (non-gov sender, refund offers, payment links) only as "suspected phishing — do not act". It stores minimal facts: no email bodies, passwords, one-time codes, card numbers or full bank account numbers.
 
 ## CLI (also usable without Claude)
 
