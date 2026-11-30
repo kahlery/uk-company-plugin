@@ -1,7 +1,18 @@
 {
   "name": "uk-company",
-  "version": "0.3.0",
-  "description": "Do-it-yourself compliance for UK limited companies: deadlines & reminders (Apple/Google/Outlook calendar), bookkeeping, annual accounts, corporation tax, VAT, payroll, dividends, director tax and Companies House filings.",
-  "author": { "name": "kahlery" },
-  "keywords": ["uk", "accounting", "tax", "hmrc", "companies-house", "vat", "payroll", "bookkeeping"]
+  "version": "0.4.0",
+  "description": "Do-it-yourself compliance for UK limited companies: deadlines & reminders (Apple/Google/Outlook calendar), bookkeeping, annual accounts, corporation tax, VAT, payroll, dividends, director tax and Companies House filings. Company knowledge is kept in your ukco account after Companies House authorisation.",
+  "author": {
+    "name": "kahlery"
+  },
+  "keywords": [
+    "uk",
+    "accounting",
+    "tax",
+    "hmrc",
+    "companies-house",
+    "vat",
+    "payroll",
+    "bookkeeping"
+  ]
 }

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Hourly mail-watch: reads company-related email (Gmail connector, read-only) and updates the compact
-# knowledge store in $UKCO_HOME. Invoked by launchd (macOS) / cron (Linux) - see scripts/schedule-mailwatch.sh.
+# knowledge store through ukco.py (on the ukco service when signed in and the company is authorised -
+# the sign-in is read from the login Keychain, which a launchd user agent can access - else in $UKCO_HOME). Invoked by launchd (macOS) / cron (Linux) - see scripts/schedule-mailwatch.sh.
 # It never sends email: the allowed tool list below has no send/reply/forward/draft and no web access.
 set -u
 
@@ -83,7 +84,7 @@ NEW_ALERTS="$($UKCO mailwatch alerts --since "$START" 2>/dev/null)"
 if [ -n "$NEW_ALERTS" ]; then
   n=$(printf '%s\n' "$NEW_ALERTS" | grep -c '^- ')
   first=$(printf '%s\n' "$NEW_ALERTS" | head -1 | cut -c23- | cut -c1-140)
-  notify "$n new alert(s): $first - see ~/.ukco/mailwatch/alerts.md"
+  notify "$n new alert(s): $first - run: ukco mailwatch alerts"
 fi
 
 if [ $rc -ne 0 ] || grep -q "UKCO_FAILED" "$LOG"; then
