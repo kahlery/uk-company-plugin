@@ -6,7 +6,7 @@ description: Declare and document dividends for a UK limited company correctly -
 # Dividends
 
 ```bash
-UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir
+UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir; Windows: py -3 (or python) instead of python3
 ```
 
 Templates are in this skill's `templates/` directory: `board-minutes.md` and `dividend-voucher.md`.

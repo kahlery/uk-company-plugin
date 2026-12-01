@@ -6,7 +6,7 @@ description: Prepare UK statutory annual accounts for a micro-entity (FRS 105) o
 # Annual accounts
 
 ```bash
-UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir
+UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir; Windows: py -3 (or python) instead of python3
 ```
 
 Template: `templates/micro-entity-accounts.md` in this skill's directory.

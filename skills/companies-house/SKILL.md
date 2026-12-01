@@ -6,7 +6,7 @@ description: Companies House compliance for a UK limited company - confirmation 
 # Companies House
 
 ```bash
-UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir
+UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir; Windows: py -3 (or python) instead of python3
 COMPANIES_HOUSE_API_KEY=... $UKCO ch-sync <number>   # refresh the public record + real due dates
 ```
 

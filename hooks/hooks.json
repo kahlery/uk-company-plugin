@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py\" hook-session-start --days 30",
+            "command": "case \"$OSTYPE\" in msys*|cygwin*) if command -v py >/dev/null 2>&1; then PY=\"py -3\"; else PY=python; fi ;; *) PY=python3 ;; esac; $PY \"${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py\" hook-session-start --days 30",
             "timeout": 15
           }
         ]

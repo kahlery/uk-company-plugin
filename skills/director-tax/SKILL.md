@@ -6,7 +6,7 @@ description: Personal tax for UK company directors/shareholders - optimal salary
 # Director & shareholder tax
 
 ```bash
-UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir
+UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir; Windows: py -3 (or python) instead of python3
 $UKCO salary-dividend --profit 90000 [--directors 2] [--other 0] [--retain 10000] [--employment-allowance] [--year 2026-27]
 $UKCO personal-tax --salary 12570 --dividends 40000 [--other 0] [--year 2026-27]
 $UKCO rates --year 2026-27

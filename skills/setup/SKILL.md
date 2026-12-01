@@ -8,11 +8,11 @@ description: Set up or update a UK limited company - sign in to the ukco service
 All tooling lives in one stdlib-only Python CLI:
 
 ```bash
-UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"
+UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # Windows: py -3 (or python) instead of python3
 ```
 
 (If `CLAUDE_PLUGIN_ROOT` is empty, the script is at `../../scripts/ukco.py` relative to this skill's base directory.)
-The company profile, knowledge, mail-watch state and alerts are stored on the **ukco service** (the source of truth) once the user is signed in and the company is authorised; `~/.ukco/` keeps a cache, local-only data (the bookkeeping ledger) and, on Linux, the sign-in. Several companies are supported; `$UKCO companies` lists them and `--company <slug>` / `companies --use <slug>` switches.
+The company profile, knowledge, mail-watch state and alerts are stored on the **ukco service** (the source of truth) once the user is signed in and the company is authorised; `~/.ukco/` keeps a cache, local-only data (the bookkeeping ledger) and, on Linux and Windows, the sign-in. Several companies are supported; `$UKCO companies` lists them and `--company <slug>` / `companies --use <slug>` switches.
 
 Always reply in the user's language (Turkish if they write Turkish), but keep official UK terms in English (e.g. "Confirmation Statement", "CT600", "authentication code") so they can find them on gov.uk.
 
@@ -27,7 +27,7 @@ Never ask the user to paste passwords, tokens or the authentication code into th
    $UKCO login --start                     # prints the URL + a short code and opens the browser
    $UKCO login --wait --timeout 540        # Bash timeout 600000 ms; repeat once if it says "still waiting"
    ```
-   Tell the user the code and the URL from the first call and ask them to approve the sign-in in the browser. The sign-in is stored in the macOS Keychain (Linux: `~/.ukco/credentials.json`, mode 600).
+   Tell the user the code and the URL from the first call and ask them to approve the sign-in in the browser. The sign-in is stored in the macOS Keychain (Linux and Windows: `~/.ukco/credentials.json`; mode 600 on Linux, user-profile permissions on Windows).
 
 2. **Add the company and authorise it with Companies House** (official Companies House sign-in, OAuth). This proves the user may act for the company; until it is done the service stores nothing for it.
    - Explain first: they need the company's **authentication code** (6 characters). Companies House posted it to the registered office when the company was formed; if lost, a new one can be requested through Companies House WebFiling (it arrives by post in about 5 days). They sign in with their Companies House account and enter the code on the Companies House site, never in this chat.
@@ -37,7 +37,7 @@ Never ask the user to paste passwords, tokens or the authentication code into th
    ```
    Use the slug the first call prints. If it says `still not verified`, ask whether they finished in the browser, then run `company wait` again, or `company connect companies-house --no-wait` for a fresh link.
    - `company_claimed`: another ukco account already holds this company; tell the user to contact the service operator. Continue in local mode.
-   - `PROVIDER_NOT_CONFIGURED companies-house` (exit code 3): say plainly that **the service operator has not enabled the Companies House connection yet**, so the company stays in local mode (everything works, data stays on this Mac); continue with step 5 and offer to retry later.
+   - `PROVIDER_NOT_CONFIGURED companies-house` (exit code 3): say plainly that **the service operator has not enabled the Companies House connection yet**, so the company stays in local mode (everything works, data stays on this computer); continue with step 5 and offer to retry later.
 
 3. **Optional: connect HMRC** (official HMRC sign-in, OAuth; Government Gateway). Offer it; it lets the service read HMRC obligations. While the service only has HMRC *sandbox* credentials this is a test connection, so say so and do not rely on it for real figures.
    ```bash
@@ -89,23 +89,33 @@ Never ask the user to paste passwords, tokens or the authentication code into th
      ```bash
      $UKCO config --set notify_email=<address> language=tr plugin_source_dir=<absolute path of the plugin source>
      ```
-   - Install the weekly job. On macOS this uses launchd; on Linux, cron. The default is Monday 08:00.
+   - Install the weekly job. On macOS this uses launchd; on Linux, cron; on Windows, Task Scheduler. The default is Monday 08:00.
      ```bash
      bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-weekly.sh install 1 8
      ```
+     On **Windows** (Claude's Bash tool is Git Bash there; check with `uname -s`, which prints `MINGW64_NT-...`) use the PowerShell script instead. It registers the Task Scheduler task `ukco-weekly-update` for the current user (runs only while they are logged on, catches up after sleep/shutdown, no admin needed):
+     ```bash
+     powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "${CLAUDE_PLUGIN_ROOT}/scripts/schedule-weekly.ps1")" install 1 8
+     ```
+     (From a normal PowerShell/cmd prompt: `powershell -ExecutionPolicy Bypass -File <plugin dir>\scripts\schedule-weekly.ps1 install 1 8`.)
      Every week the job runs `claude -p` with the `weekly-update` skill. It scans GOV.UK, HMRC and Companies House for new rates and rules, updates `rates.json` and the guidance from official sources only, refreshes the installed plugin, and emails a digest when something changed or a deadline is close.
-   - Offer to run it once now: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-weekly.sh run-now`. It takes a few minutes.
+   - Offer to run it once now: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-weekly.sh run-now` (Windows: the `.ps1` command above with `run-now`). It takes a few minutes.
 
 10. **Hourly mail-watch (optional, recommended).** Offer to install it. Every hour it searches Gmail **read-only** for HMRC, Companies House, GOV.UK One Login, bank / accountant / payroll / pension mail and the company's name and numbers, then keeps a compact knowledge store (INDEX + topic files, stored on the ukco service once the company is authorised, cached in `~/.ukco/companies/<slug>/knowledge/`) and raises desktop alerts for urgent items (penalties, strike-off, enquiries, deadlines ≤ 7 days, suspected phishing). It never sends email; its findings go into the weekly digest. Cost: 24 short headless runs a day on Haiku (most runs find nothing new and stop early).
    ```bash
    bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-mailwatch.sh install      # hourly
    bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-mailwatch.sh run-now      # first run scans the last 30 days
    ```
+   On **Windows** (task `ukco-mailwatch`, hourly, runs only while the user is logged on):
+   ```bash
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "${CLAUDE_PLUGIN_ROOT}/scripts/schedule-mailwatch.ps1")" install
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "${CLAUDE_PLUGIN_ROOT}/scripts/schedule-mailwatch.ps1")" run-now
+   ```
 
 ## Account and data (if the user asks)
 
 - `$UKCO whoami`, `$UKCO company status`, `$UKCO sync status` show the account, the companies and what is not yet uploaded.
-- `$UKCO logout` signs out (add `--purge-cache` to delete the cached company knowledge from this Mac). The README section "Account & data" explains what the service stores and how to have it deleted.
+- `$UKCO logout` signs out (add `--purge-cache` to delete the cached company knowledge from this computer). The README section "Account & data" explains what the service stores and how to have it deleted.
 - Not signed in, or the company not authorised: everything keeps working in local mode, and commands print one line: "not connected to ukco service — run /uk-company:setup".
 
 ## Honesty

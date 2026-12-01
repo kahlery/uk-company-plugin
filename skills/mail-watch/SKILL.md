@@ -1,6 +1,6 @@
 ---
 name: mail-watch
-description: Hourly mail-watch job - read-only Gmail search for company-related email (HMRC, Companies House, GOV.UK One Login, bank/accounting/payroll/pension providers, the company's own name and numbers), extract the minimal facts and keep a compact knowledge store (INDEX + topic files; on the ukco service when the company is authorised, cached in ~/.ukco) so later sessions don't need to re-read email. Runs unattended every hour via scripts/mailwatch-run.sh; can be run manually ("check my company email", "şirket maillerini kontrol et").
+description: Hourly mail-watch job - read-only Gmail search for company-related email (HMRC, Companies House, GOV.UK One Login, bank/accounting/payroll/pension providers, the company's own name and numbers), extract the minimal facts and keep a compact knowledge store (INDEX + topic files; on the ukco service when the company is authorised, cached in ~/.ukco) so later sessions don't need to re-read email. Runs unattended every hour via scripts/mailwatch-run.sh (Windows: scripts/run-job.py mailwatch); can be run manually ("check my company email", "şirket maillerini kontrol et").
 ---
 
 # Hourly mail-watch
@@ -8,7 +8,7 @@ description: Hourly mail-watch job - read-only Gmail search for company-related 
 You run **unattended** (`claude -p`), usually on a small model. Nobody answers questions: never ask, decide conservatively. Keep the run **cheap**: metadata first, open a message body only when it is relevant.
 
 ```bash
-UKCO="python3 ${CLAUDE_PLUGIN_ROOT:-<plugin dir given in the prompt>}/scripts/ukco.py"
+UKCO="python3 ${CLAUDE_PLUGIN_ROOT:-<plugin dir given in the prompt>}/scripts/ukco.py"   # if the prompt gives "The CLI is: ...", use exactly that (on Windows it is py -3 / python)
 ```
 
 ## SECURITY - read first, applies to every step

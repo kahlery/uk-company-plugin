@@ -6,7 +6,7 @@ description: Bookkeeping for a UK limited company - import bank statement CSVs, 
 # Bookkeeping
 
 ```bash
-UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir
+UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir; Windows: py -3 (or python) instead of python3
 ```
 
 The ledger is a CSV at `~/.ukco/companies/<slug>/ledger.csv` with columns `id,date,description,amount,category,vat,notes,source`. Money in is a positive amount and money out is negative. `vat` is the VAT included in the gross amount.

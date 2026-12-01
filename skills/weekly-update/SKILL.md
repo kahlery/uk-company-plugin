@@ -1,6 +1,6 @@
 ---
 name: weekly-update
-description: Weekly self-update job - scan official GOV.UK / HMRC / Companies House sources for new rates, thresholds, rules and procedures, update the plugin's rates and guidance, and email the user a digest when something changed or a deadline is near. Runs unattended every week via scripts/weekly-run.sh (launchd/cron); can also be run manually ("check for UK tax updates", "güncellemeleri kontrol et").
+description: Weekly self-update job - scan official GOV.UK / HMRC / Companies House sources for new rates, thresholds, rules and procedures, update the plugin's rates and guidance, and email the user a digest when something changed or a deadline is near. Runs unattended every week via scripts/weekly-run.sh (launchd/cron) or scripts/run-job.py weekly (Windows Task Scheduler); can also be run manually ("check for UK tax updates", "güncellemeleri kontrol et").
 ---
 
 # Weekly update job ("stay current like a real accountant")
@@ -8,7 +8,7 @@ description: Weekly self-update job - scan official GOV.UK / HMRC / Companies Ho
 You are running **unattended** (often via `claude -p`), so nobody will answer questions. Never ask; decide conservatively and report in the email.
 
 ```bash
-UKCO="python3 ${CLAUDE_PLUGIN_ROOT:-<plugin dir given in the prompt>}/scripts/ukco.py"
+UKCO="python3 ${CLAUDE_PLUGIN_ROOT:-<plugin dir given in the prompt>}/scripts/ukco.py"   # if the prompt gives "The CLI is: ...", use exactly that (on Windows it is py -3 / python)
 $UKCO config            # notify_email, plugin_source_dir, language
 ```
 

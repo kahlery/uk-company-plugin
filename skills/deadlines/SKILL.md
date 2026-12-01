@@ -6,7 +6,7 @@ description: Show upcoming and overdue UK company deadlines (Companies House, HM
 # Deadlines, reminders & calendar
 
 ```bash
-UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir
+UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts/ukco.py from this skill dir; Windows: py -3 (or python) instead of python3
 ```
 
 If no profile exists, run the `setup` skill first.
@@ -37,7 +37,7 @@ Event UIDs are stable, so re-importing an updated file updates events instead of
 
 Then, by platform:
 
-- **Apple Calendar (macOS/iPhone/iCloud):** run `open <file>.ics` on macOS. Calendar.app opens the import dialog, where the user should choose a dedicated "UK Company" calendar. If that calendar is on iCloud it syncs to the iPhone. Alarms in the file are kept.
+- **Apple Calendar (macOS/iPhone/iCloud):** run `open <file>.ics` on macOS (Windows: `cmd //c start "" "$(cygpath -w <file>.ics)"` from Git Bash opens it in the default calendar app, usually Outlook). Calendar.app opens the import dialog, where the user should choose a dedicated "UK Company" calendar. If that calendar is on iCloud it syncs to the iPhone. Alarms in the file are kept.
 - **Google Calendar.** Two options:
   1. *Direct (preferred when available):* if a Google Calendar tool is connected (tool names containing `Google_Calendar` / `create_event`), first get the events with `$UKCO deadlines --days 400 --no-bookkeeping --json`. Search the calendar for existing events containing the ukco id to avoid duplicates. Then create all-day events: title `[Company] <title>`, description = description + penalty + link + `ukco id: <id>`, with popup reminders at 14, 3 and 1 days where the tool supports reminders. Ask once which calendar to use and confirm the count before creating many events.
   2. *Import:* calendar.google.com → Settings → Import & export → Import → pick the .ics and a dedicated calendar. Google ignores alarms inside imported files, so tell the user to set default notifications on that calendar.

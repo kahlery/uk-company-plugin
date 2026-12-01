@@ -37,10 +37,10 @@ LOCAL_RATES = HOME / "rates.json"  # written by the weekly update job; wins if n
 
 
 def _load_rates() -> tuple[dict, Path]:
-    bundled = json.loads(BUNDLED_RATES.read_text())
+    bundled = json.loads(BUNDLED_RATES.read_text(encoding="utf-8"))
     if LOCAL_RATES.exists():
         try:
-            local = json.loads(LOCAL_RATES.read_text())
+            local = json.loads(LOCAL_RATES.read_text(encoding="utf-8"))
             if local.get("_updated", "") >= bundled.get("_updated", ""):
                 return local, LOCAL_RATES
         except ValueError:
@@ -125,12 +125,12 @@ def slugify(s: str) -> str:
 
 def config() -> dict:
     p = HOME / "config.json"
-    return json.loads(p.read_text()) if p.exists() else {}
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
 def save_config(c: dict):
     HOME.mkdir(parents=True, exist_ok=True)
-    (HOME / "config.json").write_text(json.dumps(c, indent=2))
+    (HOME / "config.json").write_text(json.dumps(c, indent=2), encoding="utf-8")
 
 
 def company_dir(slug: str) -> Path:
@@ -148,7 +148,7 @@ def load_company(slug: str | None = None, required: bool = True) -> dict | None:
         if required:
             die(f"company '{slug}' not found in {HOME}")
         return None
-    c = json.loads(p.read_text())
+    c = json.loads(p.read_text(encoding="utf-8"))
     c["_slug"] = slug
     return c
 
@@ -159,7 +159,7 @@ def save_company(c: dict):
     d = company_dir(slug)
     d.mkdir(parents=True, exist_ok=True)
     out = {k: v for k, v in c.items() if k != "_slug"}
-    (d / "profile.json").write_text(json.dumps(out, indent=2, default=str))
+    (d / "profile.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
     cfg = config()
     if not cfg.get("active"):
         cfg["active"] = slug
@@ -178,7 +178,7 @@ def find_slug_by_number(num) -> str | None:
         return None
     for p in sorted((HOME / "companies").glob("*/profile.json")) if (HOME / "companies").exists() else []:
         try:
-            if norm_number(json.loads(p.read_text()).get("number")) == num:
+            if norm_number(json.loads(p.read_text(encoding="utf-8")).get("number")) == num:
                 return p.parent.name
         except ValueError:
             continue
@@ -285,7 +285,7 @@ def cmd_companies(a):
         print(f"active company: {a.use}")
         return
     for p in sorted(base.glob("*/profile.json")) if base.exists() else []:
-        prof = json.loads(p.read_text())
+        prof = json.loads(p.read_text(encoding="utf-8"))
         mark = "*" if p.parent.name == active else " "
         print(f"{mark} {p.parent.name:24} {prof.get('name','')} ({prof.get('number','-')})")
 
@@ -411,23 +411,8 @@ def build_events(c: dict, frm: D, to: D) -> list[dict]:
     ch_next_mut = parse_date(ch_acc.get("next_made_up_to"))
     ch_next_due = parse_date(ch_acc.get("next_due"))
 
-    # --- annual accounts, CT600, CT payment
-    for start, end, first in accounting_periods(c, horizon):
-        if (end - start).days > 366 + 184:
-            break
-        if first and (end - start).days > 366:
-            acc_due = max(add_months(inc, 21, False), add_months(end, 3))
-        else:
-            acc_due = add_months(end, 9)
-        if ch_next_mut and ch_next_due and end == ch_next_mut:
-            acc_due = ch_next_due
-        label = f"{start:%d %b %Y} – {end:%d %b %Y}"
-        out.append(ev(f"accounts-{end}", acc_due, f"File annual accounts at Companies House (period {label})",
-                      "accounts", "Companies House",
-                      "Prepare statutory accounts (micro-entity FRS 105 / small FRS 102 1A), approve by the board, "
-                      "sign and file. Use /uk-company:accounts.",
-                      "£150 up to 1 month late, rising to £1,500 (doubled if late two years running).",
-                      LINKS["accounts"]))
+    def add_ct_events(start: D, end: D):
+        """CT payment + CT600 for one period of account (split into CT periods of max 12 months)."""
         # CT accounting periods: max 12 months each
         ct_periods = []
         s = start
@@ -449,6 +434,34 @@ def build_events(c: dict, frm: D, to: D) -> list[dict]:
                           "Use /uk-company:corporation-tax.",
                           "£100 at day 1, +£100 at 3 months, then 10% of unpaid tax at 6 and 12 months.",
                           LINKS["ct600"]))
+
+    # Filing the accounts at Companies House does not settle Corporation Tax: the CT payment and CT600 for the
+    # most recent filed period are still due (9 months + 1 day / 12 months after its end). Mark them with
+    # `ukco done ctpay-<end> ct600-<end>` once paid / filed.
+    last_filed = parse_date(c.get("last_accounts_made_up_to"))
+    if last_filed:
+        # first period of account (up to 18 months from incorporation) starts at incorporation
+        first_period = last_filed <= add_months(inc, 18, False)
+        add_ct_events(inc if first_period else add_months(last_filed, -12) + dt.timedelta(days=1), last_filed)
+
+    # --- annual accounts, CT600, CT payment
+    for start, end, first in accounting_periods(c, horizon):
+        if (end - start).days > 366 + 184:
+            break
+        if first and (end - start).days > 366:
+            acc_due = max(add_months(inc, 21, False), add_months(end, 3))
+        else:
+            acc_due = add_months(end, 9)
+        if ch_next_mut and ch_next_due and end == ch_next_mut:
+            acc_due = ch_next_due
+        label = f"{start:%d %b %Y} – {end:%d %b %Y}"
+        out.append(ev(f"accounts-{end}", acc_due, f"File annual accounts at Companies House (period {label})",
+                      "accounts", "Companies House",
+                      "Prepare statutory accounts (micro-entity FRS 105 / small FRS 102 1A), approve by the board, "
+                      "sign and file. Use /uk-company:accounts.",
+                      "£150 up to 1 month late, rising to £1,500 (doubled if late two years running).",
+                      LINKS["accounts"]))
+        add_ct_events(start, end)
 
     # --- register for corporation tax
     ts = parse_date(c.get("trading_start")) or inc
@@ -675,7 +688,8 @@ def cmd_ics(a):
     L.append("END:VCALENDAR")
     out = Path(a.out or (company_dir(c["_slug"]) / f"{c['_slug']}-deadlines.ics")).expanduser()
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\r\n".join(ics_fold(x) for x in L) + "\r\n", encoding="utf-8")
+    # bytes, not write_text: text mode on Windows would turn the RFC 5545 CRLFs into CR CR LF
+    out.write_bytes(("\r\n".join(ics_fold(x) for x in L) + "\r\n").encode("utf-8"))
     print(f"wrote {len(events)} events -> {out}")
 
 
@@ -906,7 +920,7 @@ def find_col(headers, *cands):
 
 def apply_rules(c, rows) -> int:
     rp = rules_path(c)
-    rules = json.loads(rp.read_text()) if rp.exists() else []
+    rules = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else []
     n = 0
     for r in rows:
         if r.get("category") not in ("", "uncategorised", None):
@@ -997,14 +1011,14 @@ def cmd_ledger(a):
         print(f"updated {len(a.items)} rows")
     elif a.action == "rule":
         rp = rules_path(c)
-        rules = json.loads(rp.read_text()) if rp.exists() else []
+        rules = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else []
         if a.pattern:
             if a.category not in CATEGORIES:
                 die(f"unknown category. Choose from: {', '.join(CATEGORIES)}")
             rules.append({"pattern": a.pattern, "category": a.category, "sign": a.sign,
                           "vat_rate": a.vat_rate})
             rp.parent.mkdir(parents=True, exist_ok=True)
-            rp.write_text(json.dumps(rules, indent=2))
+            rp.write_text(json.dumps(rules, indent=2), encoding="utf-8")
             n = apply_rules(c, rows); write_ledger(c, rows)
             print(f"rule added; {n} rows categorised")
         else:
@@ -1142,10 +1156,10 @@ def cmd_rates_set(a):
     bdir = HOME / "updates" / "backups"
     bdir.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    (bdir / f"rates-{stamp}.json").write_text(json.dumps(RATES, indent=2, ensure_ascii=False))
+    (bdir / f"rates-{stamp}.json").write_text(json.dumps(RATES, indent=2, ensure_ascii=False), encoding="utf-8")
     for t in _rate_targets():
         t.parent.mkdir(parents=True, exist_ok=True)
-        t.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        t.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"changed {a.path}: {old!r} -> {new_val!r}  (backup {bdir}/rates-{stamp}.json; written to "
           + ", ".join(str(t) for t in _rate_targets()) + ")")
 
@@ -1199,7 +1213,7 @@ def _parse_feed(raw: bytes) -> list[dict]:
 def cmd_updates(a):
     UPD.mkdir(parents=True, exist_ok=True)
     state_p = UPD / "state.json"
-    state = json.loads(state_p.read_text()) if state_p.exists() else {"pages": {}, "seen": [], "pending": None}
+    state = json.loads(state_p.read_text(encoding="utf-8")) if state_p.exists() else {"pages": {}, "seen": [], "pending": None}
     if a.action == "status":
         print(json.dumps({"last_run": state.get("last_run"), "last_commit": state.get("last_commit"),
                           "pages_tracked": len(state["pages"]), "feed_items_seen": len(state["seen"]),
@@ -1213,12 +1227,12 @@ def cmd_updates(a):
         state["seen"] = (state["seen"] + pend["seen"])[-5000:]
         state["pending"] = None
         state["last_commit"] = dt.datetime.now().isoformat(timespec="seconds")
-        state_p.write_text(json.dumps(state, indent=1))
+        state_p.write_text(json.dumps(state, indent=1), encoding="utf-8")
         print(f"committed: {len(pend['seen'])} feed items, {len(pend['pages'])} page states")
         return
 
     # fetch
-    src = json.loads((ROOT / "data" / "sources.json").read_text())
+    src = json.loads((ROOT / "data" / "sources.json").read_text(encoding="utf-8"))
     first_run = not state["pages"] and not state["seen"]
     seen = set(state["seen"])
     out = {"run_at": dt.datetime.now().isoformat(timespec="seconds"), "first_run": first_run,
@@ -1269,8 +1283,8 @@ def cmd_updates(a):
             out["new_items"].append({**it, "feed": fd["name"], "area": fd["area"]})
     state["pending"] = pend
     state["last_run"] = out["run_at"]
-    state_p.write_text(json.dumps(state, indent=1))
-    (UPD / "last-fetch.json").write_text(json.dumps(out, indent=2, ensure_ascii=False))
+    state_p.write_text(json.dumps(state, indent=1), encoding="utf-8")
+    (UPD / "last-fetch.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     if a.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
@@ -1281,7 +1295,7 @@ def cmd_updates(a):
 def recent_update_note(days=7) -> str:
     p = UPD / "latest.md"
     if p.exists() and (dt.datetime.now().timestamp() - p.stat().st_mtime) < days * 86400:
-        return p.read_text()[:3000]
+        return p.read_text(encoding="utf-8")[:3000]
     return ""
 
 # ========================================================= ukco service (hosted backend client)
@@ -1370,7 +1384,7 @@ def _items(r, *keys) -> list:
 def _write_private(p: Path, text: str):
     p.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(str(p), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     os.chmod(p, 0o600)
 
@@ -1378,7 +1392,7 @@ def _write_private(p: Path, text: str):
 # ------------------------------------------------------------ credentials
 # macOS: login Keychain item (service "ukco", account = server URL) via /usr/bin/security; the secret is fed on
 # stdin (`security -i`) so it never appears in the process list. Elsewhere, or if that fails: ~/.ukco/credentials.json
-# (mode 600). UKCO_CREDENTIALS_FILE forces the file store (tests / headless Linux).
+# (mode 600; on Windows the mode is not enforced - the file relies on the user profile's ACLs). UKCO_CREDENTIALS_FILE forces the file store (tests / headless Linux).
 def _creds_file() -> Path:
     return Path(os.environ.get("UKCO_CREDENTIALS_FILE") or HOME / "credentials.json").expanduser()
 
@@ -1409,7 +1423,7 @@ def _kc_read(url: str) -> dict | None:
 def _file_creds() -> dict:
     p = _creds_file()
     try:
-        return json.loads(p.read_text()) if p.exists() else {}
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     except ValueError:
         return {}
 
@@ -1465,15 +1479,29 @@ def delete_creds():
 def _auth_lock():
     """Serialise token refreshes across processes (hook background refresh, mail-watch, interactive)."""
     HOME.mkdir(parents=True, exist_ok=True)
-    f = open(HOME / ".auth.lock", "a")
+    f = open(HOME / ".auth.lock", "a+", encoding="utf-8")
     try:
         try:
             import fcntl
-            fcntl.flock(f, fcntl.LOCK_EX)
-        except ImportError:
-            pass
+            fcntl.flock(f, fcntl.LOCK_EX)  # released by close()
+        except ImportError:  # Windows: byte-range lock on the first byte (may lie beyond EOF), retried for ~60 s
+            import msvcrt
+            f.seek(0)
+            for _ in range(600):
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.1)
         yield
     finally:
+        if sys.platform == "win32":
+            try:
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
         f.close()
 
 
@@ -1574,7 +1602,7 @@ def get_link(slug: str | None) -> dict | None:
     if not slug:
         return None
     try:
-        l = json.loads(_link_path(slug).read_text())
+        l = json.loads(_link_path(slug).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return l if l.get("server_url") == server_url() and l.get("id") else None
@@ -1586,7 +1614,7 @@ def set_link(slug: str, **kw) -> dict:
     l["server_url"], l["slug"] = server_url(), slug
     p = _link_path(slug)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(l, indent=1))
+    p.write_text(json.dumps(l, indent=1), encoding="utf-8")
     return l
 
 
@@ -1646,13 +1674,24 @@ def _refresh_links(me: dict) -> list[tuple[str, dict]]:
 def _open_url(url: str | None, no_browser: bool = False) -> bool:
     if no_browser or os.environ.get("UKCO_NO_BROWSER") or not url or not re.match(r"https?://", url):
         return False
-    cmd = "open" if sys.platform == "darwin" else "xdg-open"
-    if not shutil.which(cmd):
-        return False
+    if sys.platform == "win32":
+        try:
+            os.startfile(url)  # default browser
+            return True
+        except OSError:
+            pass
+    else:
+        cmd = "open" if sys.platform == "darwin" else "xdg-open"
+        if shutil.which(cmd):
+            try:
+                subprocess.Popen([cmd, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return True
+            except OSError:
+                pass
     try:
-        subprocess.Popen([cmd, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return True
-    except OSError:
+        import webbrowser
+        return bool(webbrowser.open(url))
+    except Exception:
         return False
 
 
@@ -1672,7 +1711,7 @@ def profile_pull(link: dict) -> str:
         return "empty"
     p = company_dir(link["slug"]) / "profile.json"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, indent=2, default=str))
+    p.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
     set_link(link["slug"], profile_version=r.get("version"))
     return "pulled"
 
@@ -1690,8 +1729,8 @@ def profile_push(link: dict, data: dict) -> str:
             raise
         srv = capi(link, "GET", "/profile")
         cp = _conflict_dir(slug) / f"profile-{dt.datetime.now():%Y%m%d-%H%M%S}.json"
-        cp.write_text(json.dumps(data, indent=2, default=str))
-        (company_dir(slug) / "profile.json").write_text(json.dumps(srv.get("data") or {}, indent=2, default=str))
+        cp.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+        (company_dir(slug) / "profile.json").write_text(json.dumps(srv.get("data") or {}, indent=2, default=str), encoding="utf-8")
         set_link(slug, profile_version=srv.get("version"), profile_dirty=False)
         die(f"CONFLICT: the company profile changed on the ukco service (now version {srv.get('version')}) since "
             f"this copy was synced. Your change was NOT uploaded; it is saved in {cp}. The server copy is now in "
@@ -1739,13 +1778,13 @@ def alerts_refresh(link: dict, include_acked: bool = False) -> list[dict]:
     r = capi(link, "GET", "/alerts" + ("" if include_acked else "?unacked=1"), timeout=10)
     items = _items(r, "alerts", "items")
     _alerts_cache(link["slug"]).write_text(json.dumps([x for x in items if not _is_acked(x)], indent=1,
-                                                       ensure_ascii=False))
+                                                       ensure_ascii=False), encoding="utf-8")
     return items
 
 
 def cached_alerts(slug: str) -> list[tuple[str, str]]:
     try:
-        items = json.loads(_alerts_cache(slug).read_text())
+        items = json.loads(_alerts_cache(slug).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     return sorted(((_local_ts(x.get("created_at") or x.get("at")), x.get("title") or "") for x in items
@@ -1764,7 +1803,15 @@ def maybe_background_refresh(slug: str):
     stamp.touch()
     subprocess.Popen([sys.executable, os.path.abspath(__file__), "--company", slug, "sync", "pull", "--quiet"],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True, env={**os.environ, "UKCO_NO_HINT": "1"})
+                     env={**os.environ, "UKCO_NO_HINT": "1"}, **_detached_kwargs())
+
+
+def _detached_kwargs() -> dict:
+    """Popen kwargs for a background child that outlives the caller and opens no console window."""
+    if sys.platform == "win32":
+        return {"creationflags": getattr(subprocess, "DETACHED_PROCESS", 0x8)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200), "close_fds": True}
+    return {"start_new_session": True}
 
 
 # ---------------------------------------------------------------- account
@@ -1817,7 +1864,7 @@ def cmd_login(a):
             print("Then run: ukco login --wait")
             return
     try:
-        pend = json.loads(pend_p.read_text())
+        pend = json.loads(pend_p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         die("no sign-in in progress; run `ukco login --start` first")
     if pend.get("server_url") != server_url():
@@ -2003,7 +2050,7 @@ def cmd_company(a):
         if not prof.exists():  # stub; filled by ch-sync / init / the server profile
             prof.parent.mkdir(parents=True, exist_ok=True)
             prof.write_text(json.dumps({"name": comp.get("name") or a.name or f"Company {num}", "number": num,
-                                        "done": []}, indent=2))
+                                        "done": []}, indent=2), encoding="utf-8")
             if not config().get("active"):
                 cfg = config(); cfg["active"] = slug; save_config(cfg)
         l = set_link(slug, id=comp["id"], number=num, name=comp.get("name"), role=comp.get("role"),
@@ -2081,7 +2128,7 @@ def company_status(a):
     links = dict(all_links())
     base = HOME / "companies"
     for p in sorted(base.glob("*/profile.json")) if base.exists() else []:
-        slug, prof = p.parent.name, json.loads(p.read_text())
+        slug, prof = p.parent.name, json.loads(p.read_text(encoding="utf-8"))
         l = links.get(slug) or {}
         row = {"slug": slug, "number": prof.get("number"), "name": prof.get("name"),
                "on_service": bool(l), "ch_verified": bool(l.get("ch_verified")),
@@ -2106,7 +2153,7 @@ def company_status(a):
 def _upload_mail_log(link: dict, path: Path) -> int:
     if not path.exists():
         return 0
-    lines = [l for l in path.read_text().splitlines() if l.strip()]
+    lines = [l for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
     sent = 0
     try:
         for i in range(0, len(lines), 200):
@@ -2124,7 +2171,7 @@ def _upload_mail_log(link: dict, path: Path) -> int:
     finally:
         rest = lines[sent:]
         if rest:
-            path.write_text("\n".join(rest) + "\n")
+            path.write_text("\n".join(rest) + "\n", encoding="utf-8")
         else:
             path.unlink(missing_ok=True)
     return sent
@@ -2165,7 +2212,7 @@ def cmd_sync(a):
                          "profile_unsynced": bool(l.get("profile_dirty")),
                          "knowledge_unsynced": [_ftopic(p) for p in sorted(d.glob("*.md"))
                                                 if _kb_dirty(d, _ftopic(p), meta)] if d.exists() else [],
-                         "mail_log_pending": len((d / "mail-log.jsonl").read_text().splitlines())
+                         "mail_log_pending": len((d / "mail-log.jsonl").read_text(encoding="utf-8").splitlines())
                          if (d / "mail-log.jsonl").exists() else 0}
             continue
         if not l.get("ch_verified"):
@@ -2228,7 +2275,7 @@ def knowledge_dir(slug: str | None = None, create: bool = True, placeholder: boo
         d.mkdir(parents=True, exist_ok=True)
         idx = d / "INDEX.md"
         if placeholder and not idx.exists():
-            idx.write_text(_index_placeholder(c["name"] if c else "unassigned (no company profile yet)"))
+            idx.write_text(_index_placeholder(c["name"] if c else "unassigned (no company profile yet)"), encoding="utf-8")
     return d
 
 
@@ -2259,14 +2306,14 @@ def _sha(text: str) -> str:
 
 def _kb_meta(d: Path) -> dict:
     try:
-        return json.loads((d / ".sync.json").read_text())
+        return json.loads((d / ".sync.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
 
 def _kb_meta_save(d: Path, meta: dict):
     d.mkdir(parents=True, exist_ok=True)
-    (d / ".sync.json").write_text(json.dumps(meta, indent=1))
+    (d / ".sync.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
 
 
 def _kb_dirty(d: Path, topic: str, meta: dict) -> bool:
@@ -2274,7 +2321,7 @@ def _kb_dirty(d: Path, topic: str, meta: dict) -> bool:
     p = _tfile(d, topic)
     if not p.exists():
         return False
-    text = p.read_text()
+    text = p.read_text(encoding="utf-8")
     m = meta.get(topic)
     if not m:
         return not (topic == "INDEX" and _is_placeholder(text))
@@ -2297,7 +2344,7 @@ def kb_pull_topic(link: dict, d: Path, topic: str, meta: dict) -> str:
         return "missing"
     content = r.get("content") or ""
     d.mkdir(parents=True, exist_ok=True)
-    _tfile(d, topic).write_text(content)
+    _tfile(d, topic).write_text(content, encoding="utf-8")
     meta[topic] = {"version": r.get("version"), "sha": _sha(content)}
     return "pulled"
 
@@ -2325,9 +2372,9 @@ def kb_pull_all(link: dict, d: Path) -> dict:
 
 def _kb_conflict(link: dict, d: Path, topic: str, meta: dict, local: str, srv: dict) -> str:
     cp = _conflict_dir(link["slug"]) / f"{topic}-{dt.datetime.now():%Y%m%d-%H%M%S}.md"
-    cp.write_text(local)
+    cp.write_text(local, encoding="utf-8")
     content = srv.get("content") or ""
-    _tfile(d, topic).write_text(content)
+    _tfile(d, topic).write_text(content, encoding="utf-8")
     meta[topic] = {"version": srv.get("version"), "sha": _sha(content)}
     print(f"CONFLICT {topic}: the ukco service has a newer version (v{srv.get('version')}). Your edit was NOT "
           f"uploaded and is saved in {cp}; {_tfile(d, topic)} now holds the server copy. Merge your changes into "
@@ -2339,7 +2386,7 @@ def kb_push_topic(link: dict, d: Path, topic: str, meta: dict) -> str:
     p = _tfile(d, topic)
     if not p.exists():
         return "no-local-file"
-    content = p.read_text()
+    content = p.read_text(encoding="utf-8")
     m = meta.get(topic)
     path = f"/knowledge/{urllib.parse.quote(topic)}"
     if m:
@@ -2355,7 +2402,7 @@ def kb_push_topic(link: dict, d: Path, topic: str, meta: dict) -> str:
             srv = None
         if srv is not None:
             if (srv.get("content") or "") == content or (topic == "INDEX" and _is_placeholder(content)):
-                p.write_text(srv.get("content") or "")
+                p.write_text(srv.get("content") or "", encoding="utf-8")
                 meta[topic] = {"version": srv.get("version"), "sha": _sha(srv.get("content") or "")}
                 return "in-sync"
             return _kb_conflict(link, d, topic, meta, content, srv)
@@ -2387,14 +2434,14 @@ def _kb_checks(d: Path) -> list[str]:
     warn = []
     idx = d / "INDEX.md"
     if idx.exists():
-        t = idx.read_text()
+        t = idx.read_text(encoding="utf-8")
         if len(t.splitlines()) > KB_INDEX_MAX_LINES or len(t.encode()) > KB_INDEX_MAX_BYTES:
             warn.append(f"INDEX.md too long ({len(t.splitlines())} lines, {len(t.encode())} B; cap "
                         f"{KB_INDEX_MAX_LINES} lines / {KB_INDEX_MAX_BYTES} B) - condense it")
     for p in sorted(d.glob("*.md")):
         if p.name == "INDEX.md":
             continue
-        hist = [l for l in _md_section(p.read_text(), "history") if l.lstrip().startswith("-")]
+        hist = [l for l in _md_section(p.read_text(encoding="utf-8"), "history") if l.lstrip().startswith("-")]
         if len(hist) > KB_HISTORY_MAX:
             warn.append(f"{p.name}: History has {len(hist)} entries (cap {KB_HISTORY_MAX}) - drop the oldest")
         if p.stat().st_size > 8000:
@@ -2417,18 +2464,18 @@ def _mail_log_append(d: Path, entry: dict):
     d.mkdir(parents=True, exist_ok=True)
     p = d / "mail-log.jsonl"
     entry.setdefault("logged_at", dt.datetime.now().isoformat(timespec="seconds"))
-    with p.open("a") as f:
+    with p.open("a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    lines = p.read_text().splitlines()
+    lines = p.read_text(encoding="utf-8").splitlines()
     if len(lines) > MAIL_LOG_MAX:
-        p.write_text("\n".join(lines[-MAIL_LOG_MAX:]) + "\n")
+        p.write_text("\n".join(lines[-MAIL_LOG_MAX:]) + "\n", encoding="utf-8")
 
 
 def _mail_log_recent(d: Path, days: int) -> list[dict]:
     p = d / "mail-log.jsonl"
     cut = (dt.datetime.now() - dt.timedelta(days=days)).isoformat(timespec="seconds")
     out = []
-    for line in p.read_text().splitlines() if p.exists() else []:
+    for line in p.read_text(encoding="utf-8").splitlines() if p.exists() else []:
         try:
             e = json.loads(line)
         except ValueError:
@@ -2450,9 +2497,9 @@ def _adopt(slug: str) -> list[str]:
             p.unlink(); continue
         q = dst / p.name
         if p.name == "mail-log.jsonl" and q.exists():
-            q.write_text(p.read_text() + q.read_text()); p.unlink()
-        elif q.exists() and not (p.name == "INDEX.md" and _is_placeholder(q.read_text())):
-            q.with_name(p.stem + ".unassigned" + p.suffix).write_text(p.read_text()); p.unlink()
+            q.write_text(p.read_text(encoding="utf-8") + q.read_text(encoding="utf-8"), encoding="utf-8"); p.unlink()
+        elif q.exists() and not (p.name == "INDEX.md" and _is_placeholder(q.read_text(encoding="utf-8"))):
+            q.with_name(p.stem + ".unassigned" + p.suffix).write_text(p.read_text(encoding="utf-8"), encoding="utf-8"); p.unlink()
         else:
             p.replace(q)
         moved.append(p.name)
@@ -2465,7 +2512,7 @@ def _adopt(slug: str) -> list[str]:
 
 def _print_cached(p: Path, who: str | None = None):
     if p.exists():
-        print(p.read_text())
+        print(p.read_text(encoding="utf-8"))
     elif p.name == "INDEX.md":
         print(_index_placeholder(who or "unassigned"))
     else:
@@ -2520,7 +2567,7 @@ def cmd_knowledge(a):
         if not a.json and not a.json_file:
             die('usage: knowledge log --json \'[{"id":..,"date":..,"from":..,"subject":..,"topic":..,"action":..}]\' '
                 '| --json-file <path>')
-        e = json.loads(Path(a.json_file).read_text() if a.json_file else a.json)
+        e = json.loads(Path(a.json_file).read_text(encoding="utf-8") if a.json_file else a.json)
         items = e if isinstance(e, list) else [e]
         items = [{k: it.get(k) for k in ("id", "message_id", "thread", "date", "from", "subject", "topic", "action")
                   if it.get(k) is not None} for it in items]
@@ -2602,7 +2649,7 @@ def cmd_knowledge(a):
         print(f"deleted {topic}"); return
     # status
     idx_p = d / "INDEX.md"
-    idx = idx_p.read_text() if idx_p.exists() else ""
+    idx = idx_p.read_text(encoding="utf-8") if idx_p.exists() else ""
     meta = _kb_meta(d)
     st = {}
     if link:
@@ -2623,7 +2670,7 @@ def cmd_knowledge(a):
         "open_actions": len([l for l in _md_section(idx, "open actions") if l.lstrip().startswith("-")
                              and "(none)" not in l]),
         ("mail_log_pending_upload" if link else "mail_log_entries"):
-            len(log.read_text().splitlines()) if log.exists() else 0,
+            len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0,
         "mailwatch_last_checked_at": st.get("last_checked_at"), "warnings": _kb_checks(d)}, indent=2,
         ensure_ascii=False))
 
@@ -2646,7 +2693,7 @@ def kb_migrate(a):
             rep["profile"] = profile_push(get_link(slug), local) if len(local) > 3 else "nothing to upload"
         elif srv["data"] != local and not get_link(slug).get("profile_version"):
             cp = _conflict_dir(slug) / f"profile-local-{dt.datetime.now():%Y%m%d-%H%M%S}.json"
-            cp.write_text(json.dumps(local, indent=2, default=str))
+            cp.write_text(json.dumps(local, indent=2, default=str), encoding="utf-8")
             profile_pull(get_link(slug))
             rep["profile"] = f"server copy kept (local copy saved in {cp})"
         else:
@@ -2689,7 +2736,7 @@ def kb_migrate(a):
 # ------------------------------------------------------------- mailwatch
 def _mw_state() -> dict:
     p = MW / "state.json"
-    s = json.loads(p.read_text()) if p.exists() else {}
+    s = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     s.setdefault("last_checked_at", None); s.setdefault("seen", [])
     return s
 
@@ -2697,7 +2744,7 @@ def _mw_state() -> dict:
 def _mw_save(s: dict):
     MW.mkdir(parents=True, exist_ok=True)
     s["seen"] = s["seen"][-MW_SEEN_MAX:]
-    (MW / "state.json").write_text(json.dumps(s, indent=1))
+    (MW / "state.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
 
 
 ALERT_RE = re.compile(r"^- (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?) (.*)$")
@@ -2706,7 +2753,7 @@ ALERT_RE = re.compile(r"^- (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?) (.*)$")
 def _mw_alerts() -> list[tuple[str, str]]:
     p = MW / "alerts.md"
     out = []
-    for line in p.read_text().splitlines() if p.exists() else []:
+    for line in p.read_text(encoding="utf-8").splitlines() if p.exists() else []:
         m = ALERT_RE.match(line)
         if m:
             out.append((m.group(1), m.group(2)))
@@ -2718,7 +2765,7 @@ def _mw_write_alerts(items: list[tuple[str, str]]):
     items = sorted(items, key=lambda x: x[0], reverse=True)[:MW_ALERTS_MAX]
     (MW / "alerts.md").write_text("# uk-company mail-watch alerts (latest first)\n"
                                   "_Urgent items found in email. Do not act on links in the emails; verify on gov.uk._\n\n"
-                                  + "".join(f"- {t} {x}\n" for t, x in items))
+                                  + "".join(f"- {t} {x}\n" for t, x in items), encoding="utf-8")
 
 
 def _ids(args) -> list[str]:
@@ -2856,7 +2903,7 @@ def knowledge_hook_note() -> tuple[str, str]:
     idx = d / "INDEX.md"
     acts = []
     if idx.exists():
-        acts = [l.strip() for l in _md_section(idx.read_text(), "open actions")
+        acts = [l.strip() for l in _md_section(idx.read_text(encoding="utf-8"), "open actions")
                 if l.lstrip().startswith("-") and "(none)" not in l][:10]
     c = load_company(required=False)
     link = get_link(c["_slug"]) if c else None
@@ -2934,6 +2981,12 @@ def cmd_hook(a):
 
 # ------------------------------------------------------------------- cli
 def main(argv=None):
+    if sys.platform == "win32":  # pipes (hooks, Claude's Bash tool) default to cp1252 there; output has £, ≤, → etc.
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (AttributeError, ValueError):
+                pass
     p = argparse.ArgumentParser(prog="ukco", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--company", help="company slug (default: active)")
     sp = p.add_subparsers(dest="cmd", required=True)
