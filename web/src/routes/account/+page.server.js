@@ -3,7 +3,7 @@ import { planById } from '#lib/plans.js';
 import { getDb } from '#lib/server/db.js';
 import { listCompanies, usage } from '#lib/server/storage.js';
 import { portal } from '#lib/server/billing.js';
-import { label } from '#lib/server/workspace.js';
+import { label, personalWorkspace } from '#lib/server/workspace.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export function load({ locals }) {
@@ -26,6 +26,7 @@ export function load({ locals }) {
 		hasBilling: owner && Boolean(user.stripe_customer_id),
 		usage: usage(ws.id),
 		companies: listCompanies(ws.id),
+		personalId: personalWorkspace(user.id).id,
 		tokens
 	};
 }
@@ -34,14 +35,15 @@ export function load({ locals }) {
 export const actions = {
 	billing: async ({ locals, url }) => {
 		if (locals.workspace && locals.workspace.role !== 'owner') {
-			return fail(403, { error: `Only the workspace owner (${locals.workspace.owner_email}) manages its plan and billing. Switch to your own workspace to manage yours.` });
+			return fail(403, { error: `Only the workspace owner (${locals.workspace.owner_email}) manages its plan and billing. Switch to your own workspace to manage yours.`, switchable: true });
 		}
 		return fail(400, await portal(locals.user, url));
 	},
 	revoke: async ({ request, locals }) => {
 		if (!locals.user) redirect(303, '/sign-in?next=/account');
 		const id = Number((await request.formData()).get('id'));
+		const t = /** @type {any} */ (getDb().prepare('SELECT name FROM api_tokens WHERE id = ? AND user_id = ?').get(id, locals.user.id));
 		getDb().prepare('DELETE FROM api_tokens WHERE id = ? AND user_id = ?').run(id, locals.user.id);
-		return { revoked: true };
+		return { revoked: t ? String(t.name) : true };
 	}
 };

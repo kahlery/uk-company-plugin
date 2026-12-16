@@ -1,26 +1,45 @@
 <script>
 	import '#lib/app.css';
 	import Icon from '#lib/Icon.svelte';
+	import WorkspaceMenu from '#lib/ui/WorkspaceMenu.svelte';
 	import { page } from '$app/state';
 
 	let { data, children } = $props();
-	const current = (/** @type {string} */ href) => (page.url.pathname === href || (href !== '/' && page.url.pathname.startsWith(href + '/')) ? 'page' : undefined);
+	/** @param {string} href @param {string[]} [also] */
+	const current = (href, also = []) =>
+		[href, ...also].some((h) => page.url.pathname === h || (h !== '/' && page.url.pathname.startsWith(h + '/'))) ? 'page' : undefined;
+	// The knowledge browser uses the full width for its two panes.
+	const wide = $derived(/^\/(knowledge|local)(\/|$)/.test(page.url.pathname));
+	const home = $derived(data.user ? '/dashboard' : '/');
+
+	const nav = $derived(
+		data.user
+			? [
+					{ href: '/dashboard', label: 'Home', icon: 'home' },
+					{ href: '/knowledge', label: 'Knowledge', icon: 'menu_book' },
+					...(!data.workspace?.cloud ? [{ href: '/local', label: 'This computer', icon: 'computer' }] : []),
+					{ href: '/workspace', label: 'Workspace', icon: 'groups', also: ['/invite'] },
+					{ href: '/account', label: 'Account', icon: 'account_circle', also: ['/pricing', '/billing', '/device'] }
+				]
+			: [
+					{ href: '/', label: 'Home', icon: 'home' },
+					{ href: '/pricing', label: 'Plans', icon: 'sell' },
+					{ href: '/local', label: 'This computer', icon: 'computer' },
+					{ href: '/sign-in', label: 'Sign in', icon: 'login', also: ['/create-account'], phoneOnly: true }
+				]
+	);
 </script>
 
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <nav class="nav-rail" aria-label="Menu">
-	<a href="/" class="rail-logo"><img src="/logo.svg" alt="" width="40" height="40" /><span class="visually-hidden">uk-company home</span></a>
+	<a href={home} class="rail-logo"><img src="/logo.svg" alt="" width="44" height="44" /><span class="visually-hidden">uk-company home</span></a>
 	<ul class="rail-items">
-		<li><a href="/" class="rail-item" aria-current={current('/')}><span class="rail-indicator"><Icon name="home" filled={!!current('/')} /></span><span class="rail-label">Home</span></a></li>
-		<li><a href="/pricing" class="rail-item" aria-current={current('/pricing')}><span class="rail-indicator"><Icon name="sell" filled={!!current('/pricing')} /></span><span class="rail-label">Plans</span></a></li>
-		{#if data.user}
-			<li><a href="/knowledge" class="rail-item" aria-current={current('/knowledge')}><span class="rail-indicator"><Icon name="menu_book" filled={!!current('/knowledge')} /></span><span class="rail-label">Knowledge</span></a></li>
-			<li><a href="/workspace" class="rail-item" aria-current={current('/workspace')}><span class="rail-indicator"><Icon name="groups" filled={!!current('/workspace')} /></span><span class="rail-label">Workspace</span></a></li>
-			<li><a href="/account" class="rail-item" aria-current={current('/account')}><span class="rail-indicator"><Icon name="account_circle" filled={!!current('/account')} /></span><span class="rail-label">Account</span></a></li>
-		{/if}
-		{#if !data.workspace?.cloud}
-			<li><a href="/local" class="rail-item" aria-current={current('/local')} title="Open the knowledge on this computer"><span class="rail-indicator"><Icon name="computer" filled={!!current('/local')} /></span><span class="rail-label">This computer</span></a></li>
-		{/if}
+		{#each nav as item (item.href)}
+			{@const on = current(item.href, item.also)}
+			<li class:phone-only={item.phoneOnly}>
+				<a href={item.href} class="rail-item" aria-current={on}><span class="rail-indicator"><Icon name={item.icon} filled={!!on} /></span><span class="rail-label">{item.label}</span></a>
+			</li>
+		{/each}
 	</ul>
 	<ul class="rail-items rail-end">
 		{#if data.user}
@@ -28,26 +47,23 @@
 				<form method="POST" action="/sign-out"><button class="rail-item"><span class="rail-indicator"><Icon name="logout" /></span><span class="rail-label">Sign out</span></button></form>
 			</li>
 		{:else}
-			<li><a href="/sign-in" class="rail-item" aria-current={current('/sign-in')}><span class="rail-indicator"><Icon name="login" /></span><span class="rail-label">Sign in</span></a></li>
+			<li><a href="/sign-in" class="rail-item" aria-current={current('/sign-in', ['/create-account'])}><span class="rail-indicator"><Icon name="login" filled={!!current('/sign-in', ['/create-account'])} /></span><span class="rail-label">Sign in</span></a></li>
 		{/if}
 	</ul>
 </nav>
 <div class="app-body">
-	<header class="top-bar">
-		<img class="brand-mark" src="/logo.svg" alt="" width="32" height="32" />
-		<span class="brand-name">uk-company <small>cloud knowledge</small> <strong class="tag">Beta</strong></span>
-		{#if data.workspace && data.workspaces.length > 1}
-			<form method="POST" action="/workspace?/switch" class="search-row" style="margin-left: auto; max-width: 440px">
-				<label for="ws-switch" class="visually-hidden">Workspace</label>
-				<select class="input" id="ws-switch" name="id" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
-					{#each data.workspaces as w}<option value={w.id} selected={w.id === data.workspace.id}>{w.name}</option>{/each}
-				</select>
-				<input type="hidden" name="back" value={page.url.pathname} />
-				<button class="button secondary">Switch</button>
-			</form>
+	<header class="top-bar" class:wide>
+		<a class="brand" href={home}>
+			<img class="brand-mark" src="/logo.svg" alt="" width="32" height="32" />
+			<span class="brand-name">uk-company <small>cloud knowledge</small></span>
+		</a>
+		<span class="chip small neutral beta">Beta</span>
+		<span class="spacer"></span>
+		{#if data.user && data.workspace}
+			<WorkspaceMenu current={data.workspace} workspaces={data.workspaces} back={page.url.pathname} />
 		{/if}
 	</header>
-	<main id="main-content">
+	<main id="main-content" class:wide>
 		{@render children()}
 	</main>
 	<footer class="site-footer">
@@ -56,6 +72,7 @@
 				<div>
 					<h2 class="footer-heading">Product</h2>
 					<ul>
+						<li><a href="/">About uk-company</a></li>
 						<li><a href="/pricing">Plans</a></li>
 						<li><a href="https://github.com/kahlery/uk-company-plugin#installation">Install the plugin</a></li>
 						<li><a href="https://github.com/kahlery/uk-company-plugin">Plugin source</a></li>

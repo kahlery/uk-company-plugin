@@ -6,8 +6,11 @@
 
 <svelte:head><title>{form?.errors ? 'Error: ' : ''}Create an account – uk-company cloud knowledge</title></svelte:head>
 
-<div class="grid two-thirds">
-	<div>
+<div class="auth">
+	<div class="auth-card">
+		<img class="auth-logo" src="/logo.svg" alt="" width="56" height="56" />
+		<h1>Create an account</h1>
+		<p class="sub">Every account starts on the Free plan. You can choose a cloud plan afterwards.</p>
 		{#if Object.keys(errors).length}
 			<div class="error-summary" role="alert" tabindex="-1">
 				<h2>There is a problem</h2>
@@ -16,25 +19,23 @@
 				</ul>
 			</div>
 		{/if}
-		<h1 class="l">Create an account</h1>
-		<p>Every account starts on the Free plan. You can choose a cloud plan afterwards.</p>
 		<form method="POST" novalidate>
 			<input type="hidden" name="next" value={data.next} />
 			<div class="form-group" class:error={errors.email}>
 				<label for="email">Email address</label>
-				{#if errors.email}<span class="error-message">Error: {errors.email}</span>{/if}
-				<input class="input" id="email" name="email" type="email" autocomplete="email" spellcheck="false" value={form?.email ?? ''} />
+				{#if errors.email}<span class="error-message" id="email-error"><span class="visually-hidden">Error:</span> {errors.email}</span>{/if}
+				<input class="input" id="email" name="email" type="email" autocomplete="email" spellcheck="false" value={form?.email ?? ''} aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'email-error' : undefined} />
 			</div>
 			<div class="form-group" class:error={errors.password}>
 				<label for="password">Create a password</label>
-				<div class="hint">Must be at least 10 characters</div>
-				{#if errors.password}<span class="error-message">Error: {errors.password}</span>{/if}
-				<input class="input" id="password" name="password" type="password" autocomplete="new-password" />
+				<div class="hint" id="password-hint">At least 10 characters</div>
+				{#if errors.password}<span class="error-message" id="password-error"><span class="visually-hidden">Error:</span> {errors.password}</span>{/if}
+				<input class="input" id="password" name="password" type="password" autocomplete="new-password" aria-invalid={errors.password ? 'true' : undefined} aria-describedby="password-hint{errors.password ? ' password-error' : ''}" />
 			</div>
-			<p>By creating an account you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy notice</a>.</p>
 			<Turnstile siteKey={data.turnstileSiteKey} action="signup" error={errors['turnstile-check']} />
-			<button class="button">Create account</button>
+			<button class="button full start">Create account</button>
+			<p class="auth-note">By creating an account you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy notice</a>.</p>
 		</form>
-		<p>Already have an account? <a href="/sign-in?next={encodeURIComponent(data.next)}">Sign in</a>.</p>
+		<p class="auth-foot">Already have an account? <a href="/sign-in?next={encodeURIComponent(data.next)}">Sign in</a></p>
 	</div>
 </div>

@@ -5,9 +5,11 @@ import { label, workspacesOf } from '#lib/server/workspace.js';
 export function load({ locals }) {
 	const u = locals.user;
 	const ws = locals.workspace;
+	const all = u ? workspacesOf(u.id) : [];
 	return {
 		user: u ? { email: u.email, plan: u.plan } : null,
-		workspace: ws ? { id: ws.id, name: label(ws), role: ws.role, plan: ws.plan, cloud: planById(ws.plan).cloud } : null,
-		workspaces: u ? workspacesOf(u.id).map((w) => ({ id: w.id, name: label(w) })) : []
+		workspace: ws ? { id: ws.id, name: label(ws), role: ws.role, plan: planById(ws.plan).name, cloud: planById(ws.plan).cloud, personal: ws.personal } : null,
+		workspaces: all.map((w) => ({ id: w.id, name: label(w), role: w.role, plan: planById(w.plan).name, personal: w.personal })),
+		personalId: all.find((w) => w.personal)?.id ?? null
 	};
 }

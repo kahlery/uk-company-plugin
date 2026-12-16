@@ -12,10 +12,12 @@ storage plan with Stripe, connect the plugin from the browser, and browse and se
 Limits, seats and price labels are in [`src/lib/plans.js`](src/lib/plans.js), the single source of truth. The amount charged comes from the Stripe price
 IDs in the environment.
 
-The design follows [GOV.UK Design System](https://design-system.service.gov.uk/) patterns (type scale, buttons,
-focus states, error summary, summary list, panel) with our own colours and Arial. It deliberately does **not** use
-the GOV.UK logo, crown, black header or the Transport font, which are only for government services, and every
-page says it is not a government service.
+The design is Material 3 Expressive (tokens and styles in [`src/lib/app.css`](src/lib/app.css), primary `#354656`,
+self-hosted Google Sans Flex, light and dark schemes) with a navigation rail on wide screens and a bottom bar on
+phones. Shared components are in [`src/lib/ui/`](src/lib/ui) (Button, Card, Chip, Dialog, Menu, Meter, Snackbar, ...)
+and the knowledge browser panes in [`src/lib/kb/`](src/lib/kb). The footer follows the GOV.UK layout in our own style.
+It deliberately does **not** use the GOV.UK logo, crown, black header or the Transport font, and every page says it is
+not a government service.
 
 ## How it fits together
 
@@ -27,8 +29,8 @@ page says it is not a government service.
   older accounts by the start-up migration in `db.js`, which also moves files from users to workspaces). Cloud files
   belong to a workspace; its plan is the owner's plan. Roles: `owner` (billing, invites, members, deleting the cloud
   copy) and `member` (read and push). `/workspace` lists members and pending invites; invites are single-use links
-  (`/invite/<token>`, 7 days) and the seat limit is checked when an invite is created (pending invites count) and
-  accepted. After a downgrade members stay, new invites are refused and knowledge stays readable. The workspace shown on
+  (`/invite/<token>`, 7 days; only a SHA-256 hash of the token is stored, so the link is shown once when it is made) and the seat limit is checked when an invite is created (pending invites count) and
+  accepted. The owner can rename the workspace (default "<owner email>'s workspace"). After a downgrade members stay, new invites are refused and knowledge stays readable. The workspace shown on
   the website is in the `ukco_ws` cookie (checked against membership on every request; anything else falls back to the
   personal workspace).
 - **Storage API** (Bearer token). Each request acts on the workspace in the `X-Ukco-Workspace: <id>` header (the

@@ -12,6 +12,7 @@ export function load({ locals, params }) {
 		email: locals.user?.email ?? null,
 		invite: inv && {
 			owner_email: inv.owner_email,
+			name: inv.workspace_name,
 			plan: planById(inv.plan).name,
 			problem: inv.problem,
 			already: locals.user ? Boolean(membership(locals.user.id, inv.workspace_id)) : false

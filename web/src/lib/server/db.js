@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -59,7 +60,7 @@ CREATE INDEX IF NOT EXISTS workspace_members_user ON workspace_members(user_id);
 CREATE TABLE IF NOT EXISTS workspace_invites (
 	id INTEGER PRIMARY KEY,
 	workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-	token TEXT NOT NULL UNIQUE,
+	token_hash TEXT NOT NULL UNIQUE,
 	label TEXT NOT NULL DEFAULT '',
 	created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 	created_at INTEGER NOT NULL,
@@ -95,6 +96,7 @@ export function getDb() {
 	const cols = new Set(/** @type {any[]} */ (db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name));
 	if (!cols.has('cancel_at')) db.exec('ALTER TABLE users ADD COLUMN cancel_at INTEGER');
 	migrateWorkspaces(db);
+	migrateInvites(db);
 	return db;
 }
 
@@ -104,6 +106,11 @@ function migrateWorkspaces(db) {
 	db.exec('BEGIN IMMEDIATE');
 	try {
 		ensurePersonalWorkspaces(db);
+		// Once: workspaces made before they could be renamed were named after the owner's email address.
+		if (Number(/** @type {any} */ (db.prepare('PRAGMA user_version').get()).user_version) < 1) {
+			db.prepare("UPDATE workspaces SET name = (SELECT email FROM users WHERE id = owner_id) || '’s workspace' WHERE name = (SELECT email FROM users WHERE id = owner_id)").run();
+			db.exec('PRAGMA user_version = 1');
+		}
 		const fileCols = new Set(/** @type {any[]} */ (db.prepare('PRAGMA table_info(files)').all()).map((c) => c.name));
 		if (fileCols.has('user_id') && !fileCols.has('workspace_id')) {
 			db.exec(`CREATE TABLE files_new (
@@ -124,10 +131,48 @@ function migrateWorkspaces(db) {
 	}
 }
 
+/** Invite links are stored as a SHA-256 hash, like sessions and plugin tokens: the full link is shown once, when it is
+ * created. Databases from 0.9.0 kept the link itself in a `token` column; this rebuilds the table with the hash.
+ * Safe to run on every start. @param {DatabaseSync} db */
+function migrateInvites(db) {
+	const cols = new Set(/** @type {any[]} */ (db.prepare('PRAGMA table_info(workspace_invites)').all()).map((c) => c.name));
+	if (!cols.has('token')) return;
+	db.exec('BEGIN IMMEDIATE');
+	try {
+		db.exec(`CREATE TABLE workspace_invites_new (
+			id INTEGER PRIMARY KEY,
+			workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+			token_hash TEXT NOT NULL UNIQUE,
+			label TEXT NOT NULL DEFAULT '',
+			created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			created_at INTEGER NOT NULL,
+			expires_at INTEGER NOT NULL,
+			used_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+			used_at INTEGER,
+			revoked_at INTEGER)`);
+		const ins = db.prepare(
+			'INSERT INTO workspace_invites_new (id, workspace_id, token_hash, label, created_by, created_at, expires_at, used_by, used_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+		);
+		for (const r of /** @type {any[]} */ (db.prepare('SELECT * FROM workspace_invites').all())) {
+			const hash = crypto.createHash('sha256').update(String(r.token)).digest('hex');
+			ins.run(r.id, r.workspace_id, hash, r.label, r.created_by, r.created_at, r.expires_at, r.used_by, r.used_at, r.revoked_at);
+		}
+		db.exec('DROP TABLE workspace_invites; ALTER TABLE workspace_invites_new RENAME TO workspace_invites;');
+		db.exec('COMMIT');
+	} catch (e) {
+		if (db.isTransaction) db.exec('ROLLBACK');
+		throw e;
+	}
+}
+
+/** The name a new workspace gets; the owner can rename it. @param {string} email */
+export const defaultWorkspaceName = (email) => `${email}’s workspace`;
+
 /** @param {DatabaseSync} db */
 export function ensurePersonalWorkspaces(db) {
 	const t = now();
-	db.prepare('INSERT INTO workspaces (owner_id, name, created_at) SELECT id, email, ? FROM users WHERE id NOT IN (SELECT owner_id FROM workspaces)').run(t);
+	db.prepare("INSERT INTO workspaces (owner_id, name, created_at) SELECT id, email || '’s workspace', ? FROM users WHERE id NOT IN (SELECT owner_id FROM workspaces)").run(t);
+
 	db.prepare(
 		`INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
 		 SELECT w.id, w.owner_id, 'owner', ? FROM workspaces w

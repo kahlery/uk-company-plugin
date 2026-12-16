@@ -1,41 +1,92 @@
 <script>
+	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
+	import Icon from '#lib/Icon.svelte';
+	import Avatar from '#lib/ui/Avatar.svelte';
+	import Card from '#lib/ui/Card.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
+	import CopyButton from '#lib/ui/CopyButton.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
+	import Meter from '#lib/ui/Meter.svelte';
+	import Snackbar from '#lib/ui/Snackbar.svelte';
+	import { confirmFirst } from '#lib/ui/confirm.js';
+	import { dateLong, dateShort, plural } from '#lib/format.js';
 	let { data, form } = $props();
+
 	const owner = $derived(data.ws.role === 'owner');
-	const date = (/** @type {number} */ t) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-	/** @type {number | null} */
-	let copied = $state(null);
-	/** @param {string} link @param {number} id */
-	async function copy(link, id) {
-		try {
-			await navigator.clipboard.writeText(link);
-			copied = id;
-		} catch {
-			copied = null;
+
+	// ----- dialogs: invite, rename, confirm
+	// Server-rendered state first (no JavaScript: ?invite=1, ?rename=1 or a just-created link), then kept in step.
+	let inviteOpen = $state(untrack(() => data.open === 'invite' || Boolean(form?.invited)));
+	let renameOpen = $state(untrack(() => data.open === 'rename'));
+	/** @type {{ link: string, expires_at: number, label: string } | null} */
+	let created = $state(untrack(() => form?.invited ?? null));
+	const urlOpen = $derived(data.open);
+	$effect.pre(() => {
+		const o = urlOpen;
+		untrack(() => {
+			if (o === 'invite') inviteOpen = true;
+			if (o === 'rename') renameOpen = true;
+		});
+	});
+	$effect.pre(() => {
+		if (form?.invited) {
+			created = form.invited;
+			inviteOpen = true;
 		}
+		if (form?.renamed) renameOpen = false;
+	});
+	/** @param {MouseEvent} e @param {'invite' | 'rename'} which */
+	function openDialog(e, which) {
+		e.preventDefault();
+		if (which === 'invite') {
+			created = null;
+			inviteOpen = true;
+		} else renameOpen = true;
 	}
+
+	let confirmOpen = $state(false);
+	let confirmText = $state({ title: '', body: '', action: '' });
+	/** @type {(() => void) | null} */
+	let proceed = null;
+	/** @param {string} title @param {string} body @param {string} action */
+	const ask = (title, body, action) =>
+		confirmFirst((_, go) => {
+			confirmText = { title, body, action };
+			proceed = go;
+			confirmOpen = true;
+		});
+
+	const snack = $derived(
+		form?.revoked ? 'Invite revoked. The link no longer works.'
+		: form?.removed ? `${typeof form.removed === 'string' ? form.removed : 'The member'} was removed from the workspace.`
+		: form?.renamed ? `Workspace renamed to “${form.renamed}”.`
+		: form && 'deleted' in form ? `${plural(Number(form.deleted), 'cloud file')} deleted. Copies on your computers are unchanged.`
+		: page.url.searchParams.get('left') ? 'You left the workspace. You are back in your own.'
+		: null
+	);
+	const dialogError = $derived(form?.error && (inviteOpen || renameOpen) ? form.error : null);
 </script>
 
 <svelte:head><title>Workspace – uk-company cloud knowledge</title></svelte:head>
 
-{#if form?.error}
+<header class="page-header">
+	<div>
+		<span class="eyebrow">Workspace · {data.ws.personal ? 'owned by you' : `owned by ${data.ws.owner_email}`}</span>
+		<h1 class="l">
+			{data.ws.name}{#if owner}&nbsp;<a class="icon-button inline-icon" href="?rename=1" onclick={(e) => openDialog(e, 'rename')} title="Rename the workspace"><Icon name="edit" /><span class="visually-hidden">Rename the workspace</span></a>{/if}
+		</h1>
+		<p class="lead">Everyone in a workspace shares its company knowledge: each member’s plugin reads and pushes the same companies. The plan belongs to the owner.</p>
+	</div>
+	{#if owner && data.seats.canInvite}
+		<div class="actions"><a class="button" href="?invite=1" onclick={(e) => openDialog(e, 'invite')}><Icon name="person_add" />Invite people</a></div>
+	{/if}
+</header>
+
+{#if form?.error && !dialogError}
 	<div class="error-summary" role="alert"><h2>There is a problem</h2><p>{form.error}</p></div>
 {/if}
-{#if form?.invited}
-	<div class="notification success" role="alert"><div class="title">Success</div><div class="content"><p>Invite link created. Copy it below and send it to the person yourself. It works once and expires after 7 days.</p></div></div>
-{:else if form?.removed}
-	<div class="notification success" role="alert"><div class="title">Success</div><div class="content"><p>The member was removed. They can no longer read this workspace’s knowledge.</p></div></div>
-{:else if form?.revoked}
-	<div class="notification success" role="alert"><div class="title">Success</div><div class="content"><p>The invite link no longer works.</p></div></div>
-{:else if form && 'deleted' in form}
-	<div class="notification success" role="alert"><div class="title">Success</div><div class="content"><p>{form.deleted} cloud {form.deleted === 1 ? 'file was' : 'files were'} deleted. Copies on your computers are unchanged.</p></div></div>
-{:else if page.url.searchParams.get('left')}
-	<div class="notification success" role="alert"><div class="title">Success</div><div class="content"><p>You left the workspace. You are back in your own workspace.</p></div></div>
-{/if}
-
-<span class="caption">{data.ws.personal ? 'Owned by you' : `Owned by ${data.ws.owner_email}`}</span>
-<h1 class="l">{data.ws.name}</h1>
-<p class="lead">The people in a workspace share its cloud knowledge: the plugin of every member reads and pushes the same companies. The plan belongs to the owner.</p>
 
 {#if data.seats.over}
 	<div class="warning-text"><span class="icon" aria-hidden="true">!</span>
@@ -43,95 +94,184 @@
 	</div>
 {/if}
 
-<dl class="summary-list">
-	<div><dt>Your role</dt><dd>{owner ? 'Owner: billing, invites, members and deleting cloud data' : 'Member: read and push knowledge'}</dd><dd class="actions"></dd></div>
-	<div><dt>Plan</dt><dd>{data.plan.name}: {data.seatsText.toLowerCase()}</dd><dd class="actions">{#if owner}<a href="/pricing">Change<span class="visually-hidden"> plan</span></a>{/if}</dd></div>
-	<div><dt>People</dt><dd>{data.seats.used} of {data.seats.limit}{data.seats.pending ? `, ${data.seats.pending} invite${data.seats.pending === 1 ? '' : 's'} pending` : ''}</dd><dd class="actions"></dd></div>
-	<div><dt>Cloud files</dt><dd>{data.files}</dd><dd class="actions"><a href="/knowledge">Open<span class="visually-hidden"> knowledge</span></a></dd></div>
-</dl>
+<div class="stat-grid">
+	<Card title="Seats" icon="groups">
+		<Meter value={data.seats.used} max={data.seats.limit} label="People in this workspace" text="{data.seats.used} of {data.seats.limit} {data.seats.limit === 1 ? 'seat' : 'seats'}" over={data.seats.over} />
+		<p class="small muted">{data.plan.name} plan: {data.seatsText.toLowerCase()}, counting the owner.{data.seats.pending ? ` ${plural(data.seats.pending, 'invite')} pending.` : ''}</p>
+		{#snippet actions()}{#if owner}<a class="button text small" href="/pricing">Compare plans</a>{/if}{/snippet}
+	</Card>
+	<Card title="Your role" icon={owner ? 'verified_user' : 'badge'}>
+		<p class="big">{owner ? 'Owner' : 'Member'}</p>
+		<p class="small muted">{owner ? 'You manage billing, invites and members, and only you can delete cloud files.' : 'You can read the knowledge and add companies and files. Only the owner can delete cloud files.'}</p>
+	</Card>
+	<Card title="Cloud knowledge" icon="cloud">
+		<p class="big">{plural(data.files, 'file')}</p>
+		<p class="small muted">{data.plan.cloud ? 'Shared by everyone here.' : 'The Free plan keeps knowledge on each computer.'}</p>
+		{#snippet actions()}<a class="button text small" href={data.plan.cloud || data.files ? '/knowledge' : '/local'}>Open</a>{/snippet}
+	</Card>
+</div>
 
-<h2 class="m">Members</h2>
-<table class="table">
-	<thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Joined</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
-	<tbody>
-		{#each data.members as m}
-			<tr>
-				<td>{m.email}{#if m.you} <strong class="tag grey">You</strong>{/if}</td>
-				<td>{m.role === 'owner' ? 'Owner' : 'Member'}</td>
-				<td>{date(m.joined_at)}</td>
-				<td class="num">
-					{#if owner && m.role !== 'owner'}
-						<form method="POST" action="?/remove"><input type="hidden" name="id" value={m.id} /><button class="link-button">Remove<span class="visually-hidden"> {m.email}</span></button></form>
-					{:else if !owner && m.you}
-						<form method="POST" action="?/leave"><button class="link-button">Leave workspace</button></form>
-					{/if}
-				</td>
-			</tr>
-		{/each}
-	</tbody>
-</table>
+<section class="section" aria-labelledby="members-title">
+	<div class="section-head"><h2 id="members-title">Members</h2><span class="small muted">{data.seats.used} of {data.seats.limit} seats used</span></div>
+	<div class="card flush">
+		<ul class="rows">
+			{#each data.members as m (m.id)}
+				<li class="row wrap-end">
+					<Avatar email={m.email} />
+					<div class="row-main">
+						<div class="row-title">{m.email}{#if m.you}<Chip tone="neutral" small>You</Chip>{/if}</div>
+						<div class="row-sub">Joined {dateLong(m.joined_at)}</div>
+					</div>
+					<div class="row-end">
+						<Chip tone={m.role === 'owner' ? 'primary' : 'outlined'} small icon={m.role === 'owner' ? 'verified_user' : undefined}>{m.role === 'owner' ? 'Owner' : 'Member'}</Chip>
+						{#if owner && m.role !== 'owner'}
+							<form method="POST" action="?/remove" use:enhance={ask('Remove this member?', `${m.email} will lose access to this workspace’s knowledge at once, on the website and in Claude Code. Their own copies stay on their computers.`, 'Remove')}>
+								<input type="hidden" name="id" value={m.id} />
+								<button class="button text small">Remove<span class="visually-hidden"> {m.email}</span></button>
+							</form>
+						{:else if !owner && m.you}
+							<form method="POST" action="?/leave" use:enhance={ask('Leave this workspace?', `You will no longer see ${data.ws.name}’s knowledge. The owner can invite you again.`, 'Leave')}>
+								<button class="button text small">Leave workspace</button>
+							</form>
+						{/if}
+					</div>
+				</li>
+			{/each}
+		</ul>
+	</div>
+</section>
 
 {#if owner}
-	<h2 class="m">Invite people</h2>
-	{#if data.seats.canInvite}
-		<p>Create a link and send it to the person yourself. It works once, for 7 days; they sign in or create an account and join.</p>
-		<form method="POST" action="?/invite">
-			<div class="form-group">
-				<label for="note">Note (optional)</label>
-				<div class="hint">Only for you, for example the person’s name or email address.</div>
-				<input class="input" id="note" name="note" maxlength="120" autocomplete="off" />
-			</div>
-			<button class="button">Create invite link</button>
-		</form>
-	{:else if data.seats.limit <= 1}
-		<div class="inset">The Free plan is for one person. <a href="/pricing">Choose Starter (3 people) or Pro (10 people)</a> to invite others.</div>
-	{:else}
-		<div class="inset">Every place on the {data.plan.name} plan is taken (pending invites count too). Revoke an invite, remove someone or <a href="/pricing">choose a bigger plan</a>.</div>
-	{/if}
-
-	{#if data.invites.length}
-		<h3 class="s">Pending invites</h3>
-		<table class="table">
-			<thead><tr><th scope="col">Link</th><th scope="col">Note</th><th scope="col">Expires</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-			<tbody>
-				{#each data.invites as i}
-					<tr>
-						<td><label class="visually-hidden" for="inv-{i.id}">Invite link</label><input class="input code" id="inv-{i.id}" readonly value={i.link} onfocus={(e) => e.currentTarget.select()} /></td>
-						<td>{i.label || '–'}</td>
-						<td>{date(i.expires_at)}</td>
-						<td class="num">
-							<button type="button" class="link-button" onclick={() => copy(i.link, i.id)}>{copied === i.id ? 'Copied' : 'Copy link'}</button>
-							<form method="POST" action="?/revoke"><input type="hidden" name="id" value={i.id} /><button class="link-button">Revoke</button></form>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	{/if}
-
-	<h2 class="m">Delete the cloud knowledge</h2>
-	<p>Deletes every file this workspace keeps in the cloud, for every member. The copies on your computers stay.</p>
-	<form method="POST" action="?/deleteData">
-		<div class="form-group">
-			<label><input type="checkbox" name="confirm" value="yes" /> Yes, delete all {data.files} cloud {data.files === 1 ? 'file' : 'files'} of this workspace</label>
+	<section class="section" aria-labelledby="invites-title">
+		<div class="section-head">
+			<h2 id="invites-title">Invites</h2>
+			{#if data.seats.canInvite}<a class="button tonal small" href="?invite=1" onclick={(e) => openDialog(e, 'invite')}><Icon name="person_add" />New invite link</a>{/if}
 		</div>
-		<button class="button warning" disabled={!data.files}>Delete cloud knowledge</button>
-	</form>
+		{#if !data.seats.canInvite}
+			<div class="inset" style="margin-top: 0">
+				{#if data.seats.limit <= 1}The Free plan is for one person. <a href="/pricing">Choose Starter (3 people) or Pro (10 people)</a> to invite others.
+				{:else}Every seat on the {data.plan.name} plan is taken (pending invites count too). Revoke an invite, remove someone or <a href="/pricing">choose a bigger plan</a>.{/if}
+			</div>
+		{/if}
+		{#if data.invites.length}
+			<div class="card flush">
+				<ul class="rows">
+					{#each data.invites as i (i.id)}
+						<li class="row wrap-end">
+							<span class="row-icon"><Icon name="link" /></span>
+							<div class="row-main">
+								<div class="row-title">{i.label || 'Invite link'}</div>
+								<div class="row-sub">Created {dateShort(i.created_at)} · expires {dateLong(i.expires_at)}</div>
+							</div>
+							<div class="row-end">
+								<form method="POST" action="?/revoke" use:enhance>
+									<input type="hidden" name="id" value={i.id} />
+									<button class="button text small">Revoke<span class="visually-hidden"> {i.label || 'invite link'}</span></button>
+								</form>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			</div>
+			<p class="small muted" style="margin-top: 12px">For safety, a link is shown only once, when you create it. If it is lost, revoke it and create a new one.</p>
+		{:else if data.seats.canInvite}
+			<p class="muted">No pending invites. Create a link and send it to the person yourself: it works once, for {data.inviteDays} days.</p>
+		{/if}
+	</section>
 {/if}
 
-<h2 class="m">Your workspaces</h2>
-<p>You can belong to several workspaces. The website and, after <code>ukco cloud use &lt;id&gt;</code>, the plugin work in the one you choose.</p>
-<table class="table">
-	<thead><tr><th scope="col">Workspace</th><th scope="col">Role</th><th scope="col">Plan</th><th scope="col" class="num">ID</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
-	<tbody>
-		{#each data.all as w}
-			<tr>
-				<td>{w.name}{#if w.current} <strong class="tag green">Current</strong>{/if}</td>
-				<td>{w.role === 'owner' ? 'Owner' : 'Member'}</td>
-				<td>{w.plan}</td>
-				<td class="num">{w.id}</td>
-				<td class="num">{#if !w.current}<form method="POST" action="?/switch"><input type="hidden" name="id" value={w.id} /><input type="hidden" name="back" value="/workspace" /><button class="link-button">Switch<span class="visually-hidden"> to {w.name}</span></button></form>{/if}</td>
-			</tr>
-		{/each}
-	</tbody>
-</table>
+<section class="section" aria-labelledby="your-workspaces" id="your-workspaces-section">
+	<div class="section-head"><h2 id="your-workspaces">Your workspaces</h2></div>
+	<p class="muted">You can belong to several workspaces. The website works in the one you choose; the plugin uses <code>ukco cloud use &lt;id&gt;</code>.</p>
+	<div class="card flush">
+		<ul class="rows">
+			{#each data.all as w (w.id)}
+				<li class="row wrap-end">
+					<span class="row-icon"><Icon name={w.personal ? 'home' : 'groups'} /></span>
+					<div class="row-main">
+						<div class="row-title">{w.name}{#if w.current}<Chip tone="success" small icon="check">Current</Chip>{/if}</div>
+						<div class="row-sub">{w.personal ? 'Yours' : w.role === 'owner' ? 'Owner' : `Member · owned by ${w.owner_email}`} · {w.plan} · ID {w.id}</div>
+					</div>
+					<div class="row-end">
+						{#if !w.current}
+							<form method="POST" action="?/switch">
+								<input type="hidden" name="id" value={w.id} /><input type="hidden" name="back" value="/workspace" />
+								<button class="button outlined small">Switch<span class="visually-hidden"> to {w.name}</span></button>
+							</form>
+						{/if}
+					</div>
+				</li>
+			{/each}
+		</ul>
+	</div>
+</section>
+
+{#if owner}
+	<section class="section" aria-labelledby="delete-title">
+		<div class="section-head"><h2 id="delete-title">Delete the cloud knowledge</h2></div>
+		<div class="card outlined">
+			<p>Deletes every file this workspace keeps in the cloud, for every member. The copies on your computers stay.</p>
+			<form method="POST" action="?/deleteData" use:enhance>
+				<div class="form-group">
+					<label class="checkbox"><input type="checkbox" name="confirm" value="yes" disabled={!data.files} /> <span>Yes, delete all {plural(data.files, 'cloud file')} of this workspace</span></label>
+				</div>
+				<button class="button danger" disabled={!data.files}><Icon name="delete" />Delete cloud knowledge</button>
+			</form>
+		</div>
+	</section>
+{/if}
+
+<!-- Invite: a form first; after it is sent, the new link, shown this once. -->
+<Dialog bind:open={inviteOpen} title={created ? 'Invite link created' : 'Invite someone'} icon={created ? 'check_circle' : 'person_add'} onclose={() => (created = null)}>
+	{#if created}
+		<p>Copy the link and send it to {created.label ? created.label : 'the person'} yourself. It works once and expires on <strong>{dateLong(created.expires_at)}</strong>.</p>
+		<div class="command"><code>{created.link}</code><CopyButton text={created.link} label="Copy the invite link" /></div>
+		<p class="small"><strong>This is the only time the full link is shown.</strong> It is not stored, so copy it now. If it gets lost, revoke it and create another.</p>
+	{:else}
+		{#if dialogError}<div class="error-summary" role="alert"><p>{dialogError}</p></div>{/if}
+		<p>The person signs in or creates an account, then joins this workspace. A link works once, for {data.inviteDays} days, and holds a seat until it is used or revoked.</p>
+		<form method="POST" action="?/invite" id="invite-form" use:enhance>
+			<div class="form-group" style="margin: 0">
+				<label for="note">Who is it for? (optional)</label>
+				<div class="hint">Only you see this, for example their name or email address.</div>
+				<input class="input" id="note" name="note" maxlength="120" autocomplete="off" />
+			</div>
+		</form>
+	{/if}
+	{#snippet actions()}
+		{#if created}
+			<CopyButton text={created.link} label="Copy link" copiedLabel="Link copied" variant="tonal" />
+			<button type="button" class="button" onclick={() => (inviteOpen = false)}>Done</button>
+		{:else}
+			<a class="button text" href="/workspace" onclick={(e) => { e.preventDefault(); inviteOpen = false; }}>Cancel</a>
+			<button class="button" form="invite-form"><Icon name="link" />Create link</button>
+		{/if}
+	{/snippet}
+</Dialog>
+
+{#if owner}
+	<Dialog bind:open={renameOpen} title="Rename the workspace" icon="edit">
+		{#if dialogError}<div class="error-summary" role="alert"><p>{dialogError}</p></div>{/if}
+		<form method="POST" action="?/rename" id="rename-form" use:enhance>
+			<div class="form-group" style="margin: 0">
+				<label for="ws-name">Workspace name</label>
+				<div class="hint">Members see this name in their workspace menu. Leave it empty to use “{data.ws.owner_email}’s workspace”.</div>
+				<input class="input" id="ws-name" name="name" maxlength={data.nameMax} value={data.ws.name} autocomplete="off" />
+			</div>
+		</form>
+		{#snippet actions()}
+			<a class="button text" href="/workspace" onclick={(e) => { e.preventDefault(); renameOpen = false; }}>Cancel</a>
+			<button class="button" form="rename-form">Save</button>
+		{/snippet}
+	</Dialog>
+{/if}
+
+<Dialog bind:open={confirmOpen} title={confirmText.title} icon="warning">
+	<p>{confirmText.body}</p>
+	{#snippet actions()}
+		<button type="button" class="button text" onclick={() => (confirmOpen = false)}>Cancel</button>
+		<button type="button" class="button danger" onclick={() => { confirmOpen = false; proceed?.(); }}>{confirmText.action}</button>
+	{/snippet}
+</Dialog>
+
+<Snackbar message={snack} key={form} />

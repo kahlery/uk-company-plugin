@@ -3,17 +3,31 @@
 	// /local#port=<p>&token=<t>. The fragment never reaches our server; the page keeps the two values in sessionStorage
 	// (this tab only) and then shows only the company and file in the fragment, e.g. #c=acme-ltd&p=knowledge/INDEX.md.
 	import { onMount } from 'svelte';
-	import FileTable from '#lib/FileTable.svelte';
-	import FileView from '#lib/FileView.svelte';
+	import Icon from '#lib/Icon.svelte';
+	import Shell from '#lib/kb/Shell.svelte';
+	import CompanyNav from '#lib/kb/CompanyNav.svelte';
+	import FileNav from '#lib/kb/FileNav.svelte';
+	import DocView from '#lib/kb/DocView.svelte';
+	import Deadlines from '#lib/kb/Deadlines.svelte';
+	import AskClaude from '#lib/ui/AskClaude.svelte';
+	import Breadcrumbs from '#lib/ui/Breadcrumbs.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
+	import Command from '#lib/ui/Command.svelte';
+	import CopyButton from '#lib/ui/CopyButton.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { formatBytes } from '#lib/plans.js';
+	import { ardText, dateTime, day, plural } from '#lib/format.js';
 	import { fileView } from '#lib/viewer.js';
 
 	const KEY = 'ukco-local';
+	const START = 'python3 "$CLAUDE_PLUGIN_ROOT/scripts/ukco.py" local';
 	/** @type {{ port: number, token: string } | null} */
 	let conn = $state(null);
-	/** @type {'checking' | 'none' | 'refused' | 'token' | 'error' | 'ok'} */
+	/** @type {'checking' | 'none' | 'permission' | 'blocked' | 'refused' | 'safari' | 'token' | 'error' | 'ok'} */
 	let status = $state('checking');
 	let errorText = $state('');
+	let safari = $state(false);
 	/** @type {any[]} */
 	let companies = $state([]);
 	/** @type {any} */
@@ -22,11 +36,11 @@
 	let file = $state(null);
 	let route = $state({ c: '', p: '' });
 
-	const date = (/** @type {number} */ t) => new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-	const day = (/** @type {string} */ d) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 	const link = (/** @type {string} */ c, p = '') => '#' + new URLSearchParams(p ? { c, p } : c ? { c } : {}).toString();
 	const view = $derived(file ? fileView(file.path, file.content) : null);
 	const index = $derived(company?.files.some((/** @type {any} */ f) => f.path === 'knowledge/INDEX.md') ? 'knowledge/INDEX.md' : null);
+	const companyName = $derived(company?.profile?.name ?? route.c);
+	const reopenLink = $derived(conn ? `${location.origin}/local#port=${conn.port}&token=${conn.token}` : '');
 
 	class BridgeError extends Error {
 		/** @param {'refused' | 'token' | 'error'} kind @param {string} message */
@@ -34,6 +48,18 @@
 			super(message);
 			this.kind = kind;
 		}
+	}
+
+	/** Chrome asks before a website reads from this computer (Local Network Access). null: not known. */
+	async function lnaState() {
+		for (const name of ['local-network-access', 'loopback-network']) {
+			try {
+				return (await navigator.permissions.query(/** @type {any} */ ({ name }))).state;
+			} catch {
+				/* not supported under this name */
+			}
+		}
+		return null;
 	}
 
 	/** @param {string} path */
@@ -47,7 +73,7 @@
 		}
 		if (r.status === 401) throw new BridgeError('token', 'token rejected');
 		if (r.status === 404) return null;
-		if (!r.ok) throw new BridgeError('error', `The bridge answered ${r.status}.`);
+		if (!r.ok) throw new BridgeError('error', `The local reader answered ${r.status}.`);
 		return r.json();
 	}
 
@@ -80,13 +106,24 @@
 			status = 'none';
 			return;
 		}
+		if (status !== 'ok') {
+			const lna = await lnaState();
+			if (lna === 'denied') {
+				status = 'blocked';
+				return;
+			}
+			if (lna === 'prompt') status = 'permission';
+		}
 		try {
 			if (!companies.length || !route.c) companies = (await api('/api/companies'))?.companies ?? [];
 			company = route.c ? await api(`/api/companies/${encodeURIComponent(route.c)}`) : null;
 			file = company && route.p ? await api(`/api/companies/${encodeURIComponent(route.c)}/file?path=${encodeURIComponent(route.p)}`) : null;
 			status = 'ok';
+			if (file) scrollTo({ top: 0 });
 		} catch (e) {
-			status = e instanceof BridgeError ? e.kind : 'error';
+			const kind = e instanceof BridgeError ? e.kind : 'error';
+			if (kind === 'refused') status = safari ? 'safari' : (await lnaState()) === 'denied' ? 'blocked' : 'refused';
+			else status = kind;
 			errorText = e instanceof Error ? e.message : String(e);
 		}
 	}
@@ -95,7 +132,10 @@
 		sessionStorage.removeItem(KEY);
 		conn = null;
 		companies = [];
+		company = null;
+		file = null;
 		status = 'none';
+		history.replaceState(null, '', location.pathname);
 	}
 
 	/** Relative links inside a Markdown file (e.g. INDEX.md → hmrc-vat.md) open the other local file. @param {MouseEvent} e */
@@ -113,6 +153,7 @@
 	}
 
 	onMount(() => {
+		safari = /^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent);
 		load();
 		const onHash = () => load();
 		addEventListener('hashchange', onHash);
@@ -120,98 +161,197 @@
 	});
 </script>
 
-<svelte:head><title>Knowledge on this computer – uk-company</title></svelte:head>
+<svelte:head><title>{status === 'ok' && company ? `${file ? file.path + ' – ' : ''}${companyName} – ` : ''}Knowledge on this computer – uk-company</title></svelte:head>
 
-{#if status === 'ok' && company}
-	<ol class="breadcrumbs">
-		<li><a href={link('')}>This computer</a></li>
-		{#if file}<li><a href={link(route.c)}>{route.c}</a></li>{#each file.path.split('/') as p}<li>{p}</li>{/each}{:else}<li>{route.c}</li>{/if}
+{#snippet startSteps()}
+	<ol class="steps-list">
+		<li>
+			<div>
+				<h3>Start the local reader</h3>
+				<p>In Claude Code, ask Claude:</p>
+				<AskClaude text="open my company knowledge" />
+				<span class="or">Or run this in a terminal (<code>ukco local</code> if you set up the alias):</span>
+				<Command text={START} />
+			</div>
+		</li>
+		<li>
+			<div>
+				<h3>Open the link it gives you</h3>
+				<p>Your browser opens this page with a one-time key. If Chrome asks whether this site may reach devices on your network, choose <strong>Allow</strong>. The files are read from <code>127.0.0.1</code> and are not sent to uk-company.</p>
+			</div>
+		</li>
+		<li>
+			<div>
+				<h3>Stop it when you are done</h3>
+				<p>Press Ctrl-C in the terminal. It also stops by itself after 2 hours without use.</p>
+			</div>
+		</li>
 	</ol>
-{/if}
+{/snippet}
 
-{#if status === 'ok' && file && view}
-	<p class="small muted">On this computer, {formatBytes(file.size)}, changed {date(file.updated_at)}. Read-only.</p>
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div onclick={follow}><FileView {view} /></div>
+{#snippet guide(icon, title, problem, body)}
+	<section class="guide" class:problem aria-labelledby="guide-title" role={problem ? 'alert' : undefined}>
+		<span class="guide-icon"><Icon name={icon} /></span>
+		<div>
+			<StatusChip where="local" small />
+			<h2 id="guide-title">{title}</h2>
+			{@render body()}
+		</div>
+	</section>
+{/snippet}
+
+{#if status === 'ok' && company && file && view}
+	<Shell docOpen label="Files of {companyName}">
+		{#snippet side()}
+			<FileNav files={company.files} href={(p) => link(route.c, p)} current={route.p} title={companyName} sub={plural(company.files.length, 'file')} overviewHref={link(route.c)} backHref={link('')} backLabel="All companies on this computer" />
+		{/snippet}
+		<DocView
+			crumbs={[{ label: 'This computer', href: link('') }, { label: companyName, href: link(route.c) }, ...file.path.split('/').map((/** @type {string} */ p) => ({ label: p }))]}
+			path={file.path}
+			{view}
+			where="local"
+			updated_at={file.updated_at}
+			size={file.size}
+			link={`~/.ukco/companies/${route.c}/${file.path}`}
+			copyLabel="Copy file path"
+			copiedLabel="Path copied"
+			backHref={link(route.c)}
+			backLabel={companyName}
+			onclick={follow}
+		/>
+	</Shell>
 {:else if status === 'ok' && company}
-	<span class="caption">{company.profile.number ? `Company number ${company.profile.number}` : 'Company'} · on this computer</span>
-	<h1 class="l">{company.profile.name ?? company.company}</h1>
-	<dl class="summary-list">
-		{#if company.profile.ard}<div><dt>Year end (ARD)</dt><dd>{company.profile.ard}</dd></div>{/if}
-		<div><dt>VAT registered</dt><dd>{company.profile.vat_registered ? 'Yes' : 'No'}</dd></div>
-		<div><dt>PAYE registered</dt><dd>{company.profile.paye_registered ? 'Yes' : 'No'}</dd></div>
-	</dl>
-
-	<h2 class="m">Upcoming deadlines</h2>
-	{#if company.deadlines.length}
-		<table class="table">
-			<thead><tr><th scope="col">Due</th><th scope="col" class="num">Days</th><th scope="col">What</th><th scope="col">Who</th></tr></thead>
-			<tbody>
-				{#each company.deadlines as d}
-					<tr>
-						<td>{day(d.date)}</td>
-						<td class="num">{#if d.days_left < 0}<strong class="tag red">Overdue</strong>{:else}{d.days_left}{/if}</td>
-						<td>{d.title}</td>
-						<td>{d.authority}</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	{:else}
-		<p class="muted">{company.deadlines_problem ?? 'No open deadlines in the next six months.'}</p>
-	{/if}
-
-	{#if index}<p><a class="button secondary" href={link(route.c, index)}>Open the knowledge index</a></p>{/if}
-
-	<h2 class="m">Files</h2>
-	{#if company.files.length}
-		<FileTable files={company.files} href={(p) => link(route.c, p)} />
-	{:else}
-		<p class="muted">No files yet.</p>
-	{/if}
-{:else}
-	<h1 class="l">Knowledge on this computer</h1>
-	{#if status === 'checking'}
-		<p class="muted">Looking for the knowledge on this computer…</p>
-	{:else if status === 'ok'}
-		<p class="lead">Read straight from <code>~/.ukco</code> on this computer by <code>ukco local</code>. Nothing is uploaded.</p>
+	<Shell sideLast label="Files of {companyName}">
+		{#snippet side()}
+			<FileNav files={company.files} href={(p) => link(route.c, p)} title={companyName} sub={plural(company.files.length, 'file')} overviewHref={link(route.c)} overviewCurrent backHref={link('')} backLabel="All companies on this computer" />
+		{/snippet}
+		<header class="page-header" style="margin-top: 0">
+			<div>
+				<Breadcrumbs items={[{ label: 'This computer', href: link('') }, { label: companyName }]} />
+				<h1 class="l" style="margin-top: 12px">{companyName}</h1>
+				<div class="chip-row">
+					<StatusChip where="local" />
+					{#if company.profile.number}<Chip tone="outlined">Company number {company.profile.number}</Chip>{/if}
+					<span class="small muted">{plural(company.files.length, 'file')} · read-only</span>
+				</div>
+			</div>
+			{#if index}<div class="actions"><a class="button tonal" href={link(route.c, index)}><Icon name="article" />Open the knowledge index</a></div>{/if}
+		</header>
+		<dl class="summary-list">
+			{#if company.profile.incorporation_date}<div><dt>Incorporated</dt><dd>{day(company.profile.incorporation_date)}</dd></div>{/if}
+			{#if company.profile.ard}<div><dt>Year end</dt><dd>{ardText(company.profile.ard)}</dd></div>{/if}
+			<div><dt>VAT registered</dt><dd>{company.profile.vat_registered ? 'Yes' : 'No'}</dd></div>
+			<div><dt>PAYE registered</dt><dd>{company.profile.paye_registered ? 'Yes' : 'No'}</dd></div>
+		</dl>
+		<section class="section" aria-labelledby="deadlines-title" style="margin-top: 32px">
+			<div class="section-head"><h2 id="deadlines-title">Upcoming deadlines</h2><span class="small muted">Worked out on this computer today</span></div>
+			{#if company.deadlines.length}
+				<div class="card flush"><Deadlines items={company.deadlines} /></div>
+			{:else}
+				<EmptyState icon="event" title="No deadlines to show" level={3} compact>
+					<p>{company.deadlines_problem ? `The ${company.deadlines_problem}.` : 'No open deadlines in the next six months.'}</p>
+				</EmptyState>
+			{/if}
+		</section>
+	</Shell>
+{:else if status === 'ok'}
+	<Shell label="Companies on this computer">
+		{#snippet side()}
+			<CompanyNav {companies} href={(c) => link(c)} heading="On this computer" />
+		{/snippet}
+		<header class="page-header" style="margin-top: 0">
+			<div>
+				<span class="eyebrow">Read straight from <code>~/.ukco</code> by <code>ukco local</code></span>
+				<h1 class="l">Knowledge on this computer</h1>
+				<div class="chip-row"><StatusChip where="local" /><Chip tone="success" small icon="check">Connected</Chip><span class="small muted">Nothing is uploaded</span></div>
+			</div>
+		</header>
 		{#if route.c}<div class="error-summary" role="alert"><h2>There is a problem</h2><p>There is no company “{route.c}” on this computer.</p></div>{/if}
 		{#if companies.length}
-			<table class="table">
-				<thead><tr><th scope="col">Company</th><th scope="col" class="num">Files</th><th scope="col" class="num">Size</th><th scope="col">Last change</th></tr></thead>
-				<tbody>
-					{#each companies as c}
-						<tr><td><a href={link(c.company)}>{c.name}</a>{#if c.number}<br /><span class="small muted">{c.number}</span>{/if}</td><td class="num">{c.files}</td><td class="num">{formatBytes(c.bytes)}</td><td>{c.updated_at ? date(c.updated_at) : '–'}</td></tr>
-					{/each}
-				</tbody>
-			</table>
+			<div class="card-grid two">
+				{#each companies as c (c.company)}
+					<a class="card company-card" href={link(c.company)}>
+						<div class="head">
+							<span class="row-icon"><Icon name="apartment" /></span>
+							<div style="min-width: 0"><div class="name">{c.name}</div><div class="num">{c.number ? `Company number ${c.number}` : c.company}</div></div>
+						</div>
+						<div class="foot"><span>{plural(c.files, 'file')} · {formatBytes(c.bytes)}</span>{#if c.updated_at}<span>Changed {dateTime(c.updated_at)}</span>{/if}</div>
+					</a>
+				{/each}
+			</div>
 		{:else}
-			<div class="inset">There is no company on this computer yet. In Claude Code, run <code>/uk-company:setup</code>.</div>
+			<EmptyState icon="apartment" title="No company on this computer yet">
+				<p>Set one up in Claude Code with <code>/uk-company:setup</code>. It asks for your company number and builds the profile.</p>
+			</EmptyState>
 		{/if}
-		<p class="small muted">The connection stops when you stop <code>ukco local</code> (Ctrl-C), or after 2 hours without use. <button class="link-button" onclick={forget}>Disconnect this tab</button></p>
+		<p class="small muted" style="margin-top: 24px">The connection stops when you stop <code>ukco local</code> (Ctrl-C), or after 2 hours without use. <button class="link-button" onclick={forget}>Disconnect this tab</button></p>
+	</Shell>
+{:else}
+	<header class="page-header">
+		<div>
+			<span class="eyebrow">This computer</span>
+			<h1 class="l">Knowledge on this computer</h1>
+			<p class="lead">On the Free plan your company knowledge stays on your computer in <code>~/.ukco</code>. This page can show it without uploading it.</p>
+		</div>
+	</header>
+	{#if status === 'checking'}
+		<div class="guide" aria-busy="true"><span class="guide-icon"><Icon name="sync" /></span><div><h2>Looking for the knowledge on this computer…</h2><p class="muted">This takes a moment.</p></div></div>
+		<noscript><p>This page needs JavaScript to read the files on your computer.</p></noscript>
+	{:else if status === 'permission'}
+		{#snippet b()}
+			<p>Chrome is asking whether this site may reach devices on your local network. Choose <strong>Allow</strong> in the prompt near the address bar. The page then reads the files from <code>127.0.0.1</code>, on this computer only.</p>
+			<div class="button-group"><button class="button" onclick={load}><Icon name="refresh" />Try again</button></div>
+		{/snippet}
+		{@render guide('lock', 'Allow access in Chrome', false, b)}
+	{:else if status === 'blocked'}
+		{#snippet b()}
+			<p>Chrome is set to stop this site from reaching devices on your local network, so it cannot read your files.</p>
+			<ol class="list">
+				<li>Click the site settings icon to the left of the address bar.</li>
+				<li>Set <strong>Local network access</strong> to <strong>Allow</strong>.</li>
+				<li>Reload the page.</li>
+			</ol>
+			<div class="button-group"><button class="button" onclick={() => location.reload()}><Icon name="refresh" />Reload</button><button class="button text" onclick={forget}>Forget this link</button></div>
+		{/snippet}
+		{@render guide('lock', 'Chrome blocked access to this computer', true, b)}
+	{:else if status === 'safari'}
+		{#snippet b()}
+			<p>Safari stops secure websites from reading from your computer this way. Open this page in Chrome, Edge or Firefox, or choose a cloud plan to read your knowledge anywhere.</p>
+			{#if reopenLink}
+				<p>Copy the link for this session and paste it into the other browser:</p>
+				<div class="button-group"><CopyButton text={reopenLink} label="Copy the link" copiedLabel="Link copied" variant="tonal" /><a class="button text" href="/pricing">Compare plans</a></div>
+			{/if}
+		{/snippet}
+		{@render guide('computer', 'Safari cannot read from this computer', true, b)}
+	{:else if status === 'token'}
+		{#snippet b()}
+			<p><code>ukco local</code> is running but did not accept this page’s key, so it was probably restarted. Open the newest link it printed, or ask Claude again.</p>
+			<AskClaude text="open my company knowledge" />
+			<div class="button-group"><button class="button text" onclick={forget}>Forget the old link</button></div>
+		{/snippet}
+		{@render guide('key', 'This link has expired', true, b)}
+	{:else if status === 'refused'}
+		{#snippet b()}
+			<p>Nothing answered on port {conn?.port}. <code>ukco local</code> may have stopped: it stops after 2 hours without use, or with Ctrl-C. Start it again for a new link.</p>
+			{@render startSteps()}
+			<div class="button-group" style="margin-top: 24px"><button class="button tonal" onclick={load}><Icon name="refresh" />Try again</button><button class="button text" onclick={forget}>Forget the old link</button></div>
+		{/snippet}
+		{@render guide('sync', 'The local reader is not running', true, b)}
+	{:else if status === 'error'}
+		{#snippet b()}
+			<p>{errorText}</p>
+			<div class="button-group"><button class="button tonal" onclick={load}><Icon name="refresh" />Try again</button></div>
+		{/snippet}
+		{@render guide('error', 'Something went wrong', true, b)}
 	{:else}
-		{#if status === 'refused'}
-			<div class="error-summary" role="alert"><h2>Cannot reach your computer</h2>
-				<p>The connection to <code>ukco local</code> on port {conn?.port} was refused or blocked. It may have stopped (it stops after 2 hours without use, or with Ctrl-C), or your browser blocked the request: allow this site to reach devices on your local network if it asks. Start it again for a new link.</p>
-			</div>
-		{:else if status === 'token'}
-			<div class="error-summary" role="alert"><h2>The link has expired</h2>
-				<p><code>ukco local</code> is running but did not accept this page’s key, so it was probably restarted. Open the new link it printed, or start it again.</p>
-			</div>
-		{:else if status === 'error'}
-			<div class="error-summary" role="alert"><h2>There is a problem</h2><p>{errorText}</p></div>
-		{/if}
-		<p class="lead">On the Free plan your company knowledge stays on your computer in <code>~/.ukco</code>. This page can show it without uploading it.</p>
-		<h2 class="m">Open the knowledge on this computer</h2>
-		<ol class="list">
-			<li>In Claude Code, ask Claude: <strong>“open my company knowledge”</strong>. Or run this in a terminal:
-				<pre>python3 "$CLAUDE_PLUGIN_ROOT/scripts/ukco.py" local</pre>
-				(<code>ukco local</code> if you set up the <code>ukco</code> alias).
-			</li>
-			<li>Your browser opens this page with a one-time key in the link. Your browser reads the files from <code>127.0.0.1</code>; they are not sent to uk-company.</li>
-			<li>Stop it with Ctrl-C. It also stops by itself after 2 hours without use.</li>
-		</ol>
-		<p class="small muted">Works in Chrome, Edge and Firefox. Safari blocks secure pages from reading from your computer this way; use another browser, or a cloud plan to read your knowledge anywhere.</p>
-		{#if conn}<p class="small"><button class="link-button" onclick={forget}>Forget the old link</button></p>{/if}
+		{#snippet b()}
+			<p>Start the local reader and this page shows your companies, deadlines and files, read-only.</p>
+			{@render startSteps()}
+			{#if safari}
+				<div class="notification warn" role="note" style="margin: 24px 0 0"><p>Safari stops secure websites from reading from your computer. Use Chrome, Edge or Firefox for this page.</p></div>
+			{/if}
+		{/snippet}
+		{@render guide('computer', 'Open the knowledge on this computer', false, b)}
+		<p class="small muted" style="margin-top: 24px">Works in Chrome, Edge and Firefox. On a cloud plan you can read your knowledge from anywhere: <a href="/pricing">compare plans</a>.</p>
 	{/if}
 {/if}

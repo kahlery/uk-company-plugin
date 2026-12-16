@@ -2,8 +2,8 @@ import { fail, redirect } from '@sveltejs/kit';
 import { planById, seatsLabel } from '#lib/plans.js';
 import { usage } from '#lib/server/storage.js';
 import {
-	WS_COOKIE, WorkspaceError, createInvite, deleteWorkspaceData, label, leave, members, membership, pendingInvites,
-	personalWorkspace, removeMember, revokeInvite, seats, workspacesOf
+	INVITE_DAYS, NAME_MAX, WS_COOKIE, WorkspaceError, createInvite, deleteWorkspaceData, label, leave, members, membership, pendingInvites,
+	personalWorkspace, removeMember, renameWorkspace, revokeInvite, seats, workspacesOf
 } from '#lib/server/workspace.js';
 
 /** @param {URL} url */
@@ -17,14 +17,18 @@ export function load({ locals, url }) {
 	const owner = ws.role === 'owner';
 	return {
 		ws: { id: ws.id, name: label(ws), owner_email: ws.owner_email, role: ws.role, personal: ws.personal },
+		nameMax: NAME_MAX,
+		inviteDays: INVITE_DAYS,
+		// ?invite=1 and ?rename=1 open those dialogs (links from the dashboard, and the no-JavaScript fallback).
+		open: url.searchParams.has('invite') ? 'invite' : url.searchParams.has('rename') ? 'rename' : null,
 		plan,
 		seatsText: seatsLabel(planById(ws.plan)),
 		seats: seats(ws),
 		members: members(ws.id).map((m) => ({ ...m, you: m.id === locals.user.id })),
-		// Invite links are only shown to the owner.
-		invites: owner ? pendingInvites(ws.id).map((i) => ({ ...i, link: `${origin(url)}/invite/${i.token}`, token: undefined })) : [],
+		// Only the owner sees pending invites. Their links are stored hashed, so they are shown once, when created.
+		invites: owner ? pendingInvites(ws.id) : [],
 		files: usage(ws.id).files,
-		all: workspacesOf(locals.user.id).map((w) => ({ id: w.id, name: label(w), role: w.role, plan: planById(w.plan).name, current: w.id === ws.id }))
+		all: workspacesOf(locals.user.id).map((w) => ({ id: w.id, name: label(w), role: w.role, plan: planById(w.plan).name, current: w.id === ws.id, personal: w.personal, owner_email: w.owner_email }))
 	};
 }
 
@@ -55,12 +59,13 @@ export const actions = {
 		// Knowledge pages name companies of the old workspace: go back to the list instead.
 		redirect(303, /^\/(workspace|account|knowledge|local|pricing)?$/.test(back) ? back || '/' : back.startsWith('/knowledge') ? '/knowledge' : '/workspace');
 	},
-	invite: async ({ request, locals }) => {
+	invite: async ({ request, locals, url }) => {
 		const { user, ws } = need(locals);
 		const note = String((await request.formData()).get('note') ?? '');
 		return guarded(() => {
-			createInvite(ws, user.id, note);
-			return { invited: true };
+			const inv = createInvite(ws, user.id, note);
+			// The only time the full link exists outside the person's browser: it is not stored.
+			return { invited: { link: `${origin(url)}/invite/${inv.token}`, expires_at: inv.expires_at, label: note.trim().slice(0, 120) } };
 		});
 	},
 	revoke: async ({ request, locals }) => {
@@ -71,7 +76,13 @@ export const actions = {
 	remove: async ({ request, locals }) => {
 		const { ws } = need(locals);
 		const id = Number((await request.formData()).get('id'));
-		return guarded(() => ({ removed: removeMember(ws, id) }));
+		const who = members(ws.id).find((m) => m.id === id)?.email ?? null;
+		return guarded(() => ({ removed: removeMember(ws, id) && (who ?? true) }));
+	},
+	rename: async ({ request, locals }) => {
+		const { ws } = need(locals);
+		const name = String((await request.formData()).get('name') ?? '');
+		return guarded(() => ({ renamed: renameWorkspace(ws, name) }));
 	},
 	leave: async ({ locals, cookies }) => {
 		const { user, ws } = need(locals);

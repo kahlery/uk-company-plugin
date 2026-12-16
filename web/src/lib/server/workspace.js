@@ -1,7 +1,7 @@
 // Workspaces: every user owns one personal workspace and can be a member of others. Cloud knowledge (files) belongs
 // to a workspace; the workspace's plan is its owner's plan. Every query here is scoped by membership.
-import { getDb, now, ensurePersonalWorkspaces } from './db.js';
-import { randomToken } from './auth.js';
+import { getDb, now, ensurePersonalWorkspaces, defaultWorkspaceName } from './db.js';
+import { randomToken, sha256 } from './auth.js';
 import { planById } from '#lib/plans.js';
 
 export const WS_COOKIE = 'ukco_ws';
@@ -56,8 +56,20 @@ export function selectWorkspace(userId, raw) {
 	return (raw && membership(userId, Number(raw))) || personalWorkspace(userId);
 }
 
-/** Display name: the owner's email for personal workspaces. @param {Workspace} ws */
-export const label = (ws) => (ws.personal ? 'Your workspace' : `${ws.owner_email}’s workspace`);
+/** Display name: the workspace's name (by default "<owner email>’s workspace"; the owner can rename it). @param {Workspace} ws */
+export const label = (ws) => ws.name || defaultWorkspaceName(ws.owner_email);
+
+export const NAME_MAX = 60;
+
+/** Rename a workspace (owner only). An empty name goes back to the default. @param {Workspace} ws @param {string} name */
+export function renameWorkspace(ws, name) {
+	requireOwner(ws);
+	const clean = name.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+	if (clean.length > NAME_MAX) throw new WorkspaceError(400, `Workspace name must be ${NAME_MAX} characters or fewer`);
+	const value = clean || defaultWorkspaceName(ws.owner_email);
+	getDb().prepare('UPDATE workspaces SET name = ? WHERE id = ?').run(value, ws.id);
+	return value;
+}
 
 /** @param {number} wsId */
 export function members(wsId) {
@@ -77,9 +89,9 @@ export function memberCount(wsId) {
 export function pendingInvites(wsId) {
 	return /** @type {any[]} */ (
 		getDb()
-			.prepare('SELECT id, token, label, created_at, expires_at FROM workspace_invites WHERE workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC')
+			.prepare('SELECT id, label, created_at, expires_at FROM workspace_invites WHERE workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC')
 			.all(wsId, now())
-	).map((r) => ({ id: Number(r.id), token: r.token, label: r.label, created_at: Number(r.created_at), expires_at: Number(r.expires_at) }));
+	).map((r) => ({ id: Number(r.id), label: r.label, created_at: Number(r.created_at), expires_at: Number(r.expires_at) }));
 }
 
 /** Seats in use (members) and seats the plan allows. @param {Workspace} ws */
@@ -103,7 +115,8 @@ function requireOwner(ws) {
 	if (ws.role !== 'owner') throw new WorkspaceError(403, 'Only the workspace owner can do this.');
 }
 
-/** @param {Workspace} ws @param {number} userId @param {string} note */
+/** Creates a single-use invite and returns its token. Only the SHA-256 hash is stored, so the link can be shown
+ * once, now, and never again. @param {Workspace} ws @param {number} userId @param {string} note */
 export function createInvite(ws, userId, note) {
 	requireOwner(ws);
 	const db = getDb();
@@ -120,16 +133,16 @@ export function createInvite(ws, userId, note) {
 		}
 		const token = randomToken(24);
 		const t = now();
-		db.prepare('INSERT INTO workspace_invites (workspace_id, token, label, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+		db.prepare('INSERT INTO workspace_invites (workspace_id, token_hash, label, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(
 			ws.id,
-			token,
+			sha256(token),
 			note.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120),
 			userId,
 			t,
 			t + INVITE_DAYS * 86400
 		);
 		db.exec('COMMIT');
-		return token;
+		return { token, expires_at: t + INVITE_DAYS * 86400 };
 	} catch (e) {
 		if (db.isTransaction) db.exec('ROLLBACK');
 		throw e;
@@ -147,12 +160,12 @@ export function inviteByToken(token) {
 	if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
 	const r = /** @type {any} */ (
 		getDb()
-			.prepare('SELECT i.*, w.name, w.owner_id, o.email AS owner_email, o.plan FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id JOIN users o ON o.id = w.owner_id WHERE i.token = ?')
-			.get(token)
+			.prepare('SELECT i.*, w.name, w.owner_id, o.email AS owner_email, o.plan FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id JOIN users o ON o.id = w.owner_id WHERE i.token_hash = ?')
+			.get(sha256(token))
 	);
 	if (!r) return null;
 	const problem = r.revoked_at ? 'revoked' : r.used_at ? 'used' : Number(r.expires_at) <= now() ? 'expired' : null;
-	return { id: Number(r.id), workspace_id: Number(r.workspace_id), owner_email: r.owner_email, owner_id: Number(r.owner_id), label: r.label, plan: r.plan, expires_at: Number(r.expires_at), problem };
+	return { id: Number(r.id), workspace_id: Number(r.workspace_id), workspace_name: r.name || defaultWorkspaceName(r.owner_email), owner_email: r.owner_email, owner_id: Number(r.owner_id), label: r.label, plan: r.plan, expires_at: Number(r.expires_at), problem };
 }
 
 /** Join a workspace with an invite link. Single use; the seat limit is checked again. @param {string} token @param {number} userId */

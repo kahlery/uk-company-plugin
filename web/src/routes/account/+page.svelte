@@ -1,77 +1,133 @@
 <script>
+	import { enhance } from '$app/forms';
+	import { confirmFirst } from '#lib/ui/confirm.js';
+	import Icon from '#lib/Icon.svelte';
+	import Card from '#lib/ui/Card.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
+	import Meter from '#lib/ui/Meter.svelte';
+	import Avatar from '#lib/ui/Avatar.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import Snackbar from '#lib/ui/Snackbar.svelte';
 	import { formatBytes } from '#lib/plans.js';
+	import { dateLong, dateShort } from '#lib/format.js';
 	let { data, form } = $props();
 
-	const date = (/** @type {number | null} */ t) =>
-		t ? new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Never';
-	const pct = $derived(data.plan.storageBytes ? Math.min(100, (data.usage.bytes / data.plan.storageBytes) * 100) : 0);
-	const over = $derived(data.plan.cloud ? data.usage.bytes > data.plan.storageBytes || data.usage.companies.length > data.plan.companies : data.usage.files > 0);
+	const over = $derived(data.plan.cloud ? data.usage.bytes > data.plan.storageBytes || data.usage.companies.length > data.plan.companies : false);
+	const snack = $derived(form?.revoked ? (typeof form.revoked === 'string' ? `${form.revoked} was disconnected.` : 'The plugin sign-in was removed.') : null);
+	/** @type {{ id: number, name: string } | null} */
+	let removing = $state(null);
+	let confirmOpen = $state(false);
+	/** @type {(() => void) | null} */
+	let proceed = null;
+	/** @param {{ id: number, name: string }} t */
+	const askRemove = (t) =>
+		confirmFirst((_, go) => {
+			removing = t;
+			proceed = go;
+			confirmOpen = true;
+		});
 </script>
 
 <svelte:head><title>Your account – uk-company cloud knowledge</title></svelte:head>
 
+<header class="page-header">
+	<div>
+		<span class="eyebrow">Account</span>
+		<h1 class="l">{data.email}</h1>
+		<div class="chip-row"><Chip tone="neutral" icon="groups">{data.workspace.name}</Chip></div>
+	</div>
+	<form method="POST" action="/sign-out" class="actions"><button class="button outlined"><Icon name="logout" />Sign out</button></form>
+</header>
+
 {#if form?.error}
-	<div class="error-summary" role="alert"><h2>There is a problem</h2><p>{form.error}</p></div>
-{/if}
-{#if form?.revoked}
-	<div class="notification success" role="alert"><div class="title">Success</div><div class="content"><p>The plugin sign-in was removed.</p></div></div>
-{/if}
-
-<span class="caption">{data.email}</span>
-<h1 class="l">Your account</h1>
-
-{#if over}
-	<div class="warning-text"><span class="icon" aria-hidden="true">!</span>
-		<span>This workspace’s cloud knowledge is over the {data.plan.name} plan’s limits. You can still read and download it, but the plugin cannot upload more until you choose a bigger plan or remove files.</span>
+	<div class="error-summary" role="alert" tabindex="-1">
+		<h2>There is a problem</h2>
+		<p>{form.error}</p>
+		{#if form.switchable}
+			<form method="POST" action="/workspace?/switch" class="button-group">
+				<input type="hidden" name="id" value={data.personalId} /><input type="hidden" name="back" value="/account" />
+				<button class="button small"><Icon name="swap_horiz" />Switch to your workspace</button>
+			</form>
+		{/if}
 	</div>
 {/if}
 
-<h2 class="m">Plan</h2>
-<dl class="summary-list">
-	<div><dt>Workspace</dt><dd>{data.workspace.name}</dd><dd class="actions"><a href="/workspace">Manage<span class="visually-hidden"> workspace</span></a></dd></div>
-	{#if data.workspace.owner}
-		<div><dt>Plan</dt><dd>{data.plan.name} ({data.plan.price}{data.plan.period ? ' ' + data.plan.period : ''})</dd><dd class="actions"><a href="/pricing">Change<span class="visually-hidden"> plan</span></a></dd></div>
-	{:else}
-		<div><dt>Plan</dt><dd>{data.plan.name}, paid by the owner {data.workspace.owner_email}</dd><dd class="actions"></dd></div>
+<section class="section" style="margin-top: 0" aria-labelledby="plan-title" id="plan">
+	<div class="section-head"><h2 id="plan-title">Plan and billing</h2>{#if data.workspace.owner}<a href="/pricing">Compare plans</a>{/if}</div>
+	<div class="stat-grid">
+		<Card>
+			<p class="caption">{data.workspace.owner ? 'Your plan' : `Plan of ${data.workspace.owner_email}`}</p>
+			<p class="big">{data.plan.name} <span class="small muted">{data.plan.price}{data.plan.period ? ' ' + data.plan.period : ''}</span></p>
+			<p class="small muted">
+				{#if data.status === 'canceled'}Subscription ended.
+				{:else if data.cancelAt}Cancelled: ends on {dateLong(data.cancelAt)}.
+				{:else if data.status}Subscription {data.status}{data.periodEnd ? `, renews on ${dateLong(data.periodEnd)}` : ''}.
+				{:else if data.workspace.owner}{data.plan.cloud ? '' : 'Knowledge stays on your computer.'}
+				{:else}Paid by the owner. Only they can change it.{/if}
+			</p>
+			{#snippet actions()}
+				{#if data.hasBilling}
+					<form method="POST" action="?/billing"><button class="button tonal small"><Icon name="payments" />Manage billing and invoices</button></form>
+				{:else if data.workspace.owner && !data.plan.cloud}
+					<a class="button small" href="/pricing">Choose a cloud plan</a>
+				{/if}
+			{/snippet}
+		</Card>
+		<Card>
+			<p class="caption">Cloud storage</p>
+			{#if data.plan.cloud}
+				<Meter value={data.usage.bytes} max={data.plan.storageBytes} label="Used" text="{formatBytes(data.usage.bytes)} of {formatBytes(data.plan.storageBytes)}" {over} />
+				<p class="small muted">{data.usage.companies.length} of {data.plan.companies} {data.plan.companies === 1 ? 'company' : 'companies'} in the cloud.</p>
+			{:else}
+				<p class="big">Not included</p>
+				<p class="small muted">On Free, knowledge stays on your computer. <a href="/local">Open it here</a>.</p>
+			{/if}
+		</Card>
+	</div>
+	{#if over}
+		<div class="warning-text" style="margin-top: 16px"><span class="icon" aria-hidden="true">!</span>
+			<span>This workspace’s cloud knowledge is over the {data.plan.name} plan’s limits. You can still read and download it, but the plugin cannot upload more until you choose a bigger plan or remove files.</span>
+		</div>
 	{/if}
-	<div><dt>People</dt><dd>{data.plan.seats <= 1 ? 'Just you' : `Up to ${data.plan.seats}`}</dd><dd class="actions"></dd></div>
-	{#if data.status}<div><dt>Subscription</dt><dd>{#if data.status === 'canceled'}Ended{:else if data.cancelAt}Cancelled: ends on {date(data.cancelAt)}{:else}{data.status}{data.periodEnd ? `, renews on ${date(data.periodEnd)}` : ''}{/if}</dd><dd class="actions"></dd></div>{/if}
-	<div><dt>Cloud storage</dt><dd>{data.plan.cloud ? `${formatBytes(data.usage.bytes)} of ${formatBytes(data.plan.storageBytes)}` : 'Not included: knowledge stays on your computer'}</dd><dd class="actions"></dd></div>
-	<div><dt>Companies in the cloud</dt><dd>{data.usage.companies.length}{data.plan.cloud ? ` of ${data.plan.companies}` : ''}</dd><dd class="actions"></dd></div>
-</dl>
-{#if data.plan.cloud}
-	<div class="meter" class:over aria-hidden="true"><div style="width: {pct}%"></div></div>
-	<p class="small muted">{pct.toFixed(0)}% of your knowledge limit used.</p>
-{/if}
-{#if data.hasBilling}
-	<form method="POST" action="?/billing"><button class="button secondary">Manage billing and invoices</button></form>
-{:else if !data.plan.cloud && data.workspace.owner}
-	<a class="button" href="/pricing">Choose a cloud plan</a>
-{/if}
+</section>
 
-<h2 class="m">Connected plugins</h2>
-<p>Each computer or Claude cloud session you approve gets its own sign-in. Remove one you no longer use.</p>
-{#if data.tokens.length}
-	<table class="table">
-		<thead><tr><th scope="col">Name</th><th scope="col">Approved</th><th scope="col">Last used</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
-		<tbody>
-			{#each data.tokens as t}
-				<tr>
-					<td>{t.name}</td><td>{date(t.created_at)}</td><td>{date(t.last_used_at)}</td>
-					<td class="num"><form method="POST" action="?/revoke"><input type="hidden" name="id" value={t.id} /><button class="link-button">Remove<span class="visually-hidden"> {t.name}</span></button></form></td>
-				</tr>
-			{/each}
-		</tbody>
-	</table>
-{:else}
-	<div class="inset">No plugin is connected yet. Run <code>/uk-company:setup</code> in Claude Code: it opens this site so you can approve it.</div>
-{/if}
+<section class="section" aria-labelledby="plugins-title" id="plugins">
+	<div class="section-head"><h2 id="plugins-title">Connected plugins</h2></div>
+	<p class="muted">Each computer or Claude cloud session you approve gets its own sign-in. Remove one you no longer use: it stops working at once.</p>
+	{#if data.tokens.length}
+		<div class="card flush">
+			<ul class="rows">
+				{#each data.tokens as t (t.id)}
+					<li class="row wrap-end">
+						<span class="row-icon"><Icon name={/cloud|session/i.test(t.name) ? 'cloud' : 'computer'} /></span>
+						<div class="row-main">
+							<div class="row-title">{t.name}</div>
+							<div class="row-sub">Approved {dateShort(t.created_at)} · {t.last_used_at ? `last used ${dateShort(t.last_used_at)}` : 'not used yet'}</div>
+						</div>
+						<div class="row-end">
+							<form method="POST" action="?/revoke" use:enhance={askRemove(t)}>
+								<input type="hidden" name="id" value={t.id} />
+								<button class="button text small">Remove<span class="visually-hidden"> {t.name}</span></button>
+							</form>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{:else}
+		<EmptyState icon="devices" title="No plugin is connected yet" level={3} compact>
+			<p>Run <code>/uk-company:setup</code> in Claude Code. It opens this site with a code so you can approve the sign-in.</p>
+		</EmptyState>
+	{/if}
+</section>
 
-<h2 class="m">Companies</h2>
-{#if data.companies.length}
-	<ul class="list">
-		{#each data.companies as c}<li><a href="/knowledge/{c.company}">{c.company}</a>: {c.files} files, {formatBytes(c.bytes)}</li>{/each}
-	</ul>
-{:else}
-	<p class="muted">No company knowledge in the cloud yet.</p>
-{/if}
+<Dialog bind:open={confirmOpen} title="Remove this sign-in?" icon="devices">
+	<p><strong>{removing?.name}</strong> will stop syncing straight away. You can connect it again by running setup.</p>
+	{#snippet actions()}
+		<button type="button" class="button text" onclick={() => (confirmOpen = false)}>Cancel</button>
+		<button type="button" class="button danger" onclick={() => { confirmOpen = false; proceed?.(); }}>Remove</button>
+	{/snippet}
+</Dialog>
+
+<Snackbar message={snack} key={form} />

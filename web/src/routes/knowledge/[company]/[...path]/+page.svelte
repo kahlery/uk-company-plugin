@@ -1,19 +1,26 @@
 <script>
-	import { formatBytes } from '#lib/plans.js';
-	import FileView from '#lib/FileView.svelte';
+	import { page } from '$app/state';
+	import DocView from '#lib/kb/DocView.svelte';
 	let { data } = $props();
-	const parts = $derived(data.path.split('/'));
-	const when = $derived(new Date(data.updated_at * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+	const crumbs = $derived([
+		{ label: 'Knowledge', href: '/knowledge' },
+		{ label: data.name, href: `/knowledge/${data.company}` },
+		...data.path.split('/').map((p) => ({ label: p }))
+	]);
 </script>
 
-<svelte:head><title>{data.path} – {data.company} – uk-company cloud knowledge</title></svelte:head>
+<svelte:head><title>{data.path} – {data.name} – uk-company cloud knowledge</title></svelte:head>
 
-<ol class="breadcrumbs">
-	<li><a href="/knowledge">Knowledge</a></li>
-	<li><a href="/knowledge/{data.company}">{data.company}</a></li>
-	{#each parts as p}<li>{p}</li>{/each}
-</ol>
-
-<p class="small muted">Version {data.version}, {formatBytes(data.size)}, changed {when}. <a href="/download/{data.company}/{data.path}" download>Download</a></p>
-
-<FileView view={data.view} />
+<DocView
+	{crumbs}
+	path={data.path}
+	view={data.view}
+	where="cloud"
+	updated_at={data.file_updated_at}
+	size={data.size}
+	version={data.version}
+	downloadHref="/download/{data.company}/{data.path}"
+	link={page.url.origin + page.url.pathname}
+	backHref="/knowledge/{data.company}"
+	backLabel={data.name}
+/>
