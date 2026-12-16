@@ -241,7 +241,11 @@ $UKCO config --set plugin_source_dir=$REPO     # so rates-set writes $REPO/data/
   3. Otherwise `git add -A .ukco-updates data skills scripts .claude-plugin` (never `.ukco-updates/last-fetch.json`), commit `Weekly UK update <YYYY-MM-DD>: <n> changes, <m> items`, and push the branch.
   4. Open the PR with `gh api repos/{owner}/{repo}/pulls -f title=... -f head=<branch> -f base=<default> -F body=@<digest file>`, title `Weekly UK update <YYYY-MM-DD>: <short summary>`. If the PR already existed, prepend the new digest to its body with `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@...` and keep the earlier weeks below it. Then add the repo owner as assignee.
   5. **Send the weekly email** (even when the PR only extends an open one) using the email spec above: one "Affects <Company>" section per company from step 5b, the shared changes, and the PR link as the `cta`. Add an "Upcoming deadlines" section when a deadline source is given in the prompt (for example a Google Calendar; see the `reminders` skill). A heartbeat week with no PR still gets a short "no changes" email.
-  6. Never merge the PR, never push to the default branch.
+  6. **Merging.** By default never merge the PR and never push to the default branch. Only when the prompt says **auto-merge** (the maintainer's standing choice): after the email step's content is ready, merge the PR yourself with `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=squash`, but only if all of these hold, otherwise leave it open and say why in the email:
+     - `python3 -m py_compile scripts/ukco.py` and `claude plugin validate .` pass on the branch;
+     - every `rates-set` change cites an official gov.uk / legislation.gov.uk page with a clear effective date, and nothing under "Needs your review" was applied;
+     - the PR has no merge conflict and its checks are not failing.
+     Say in the email that the changes were merged automatically and link the merged PR. Never push directly to the default branch.
 
 ## Cloud digest mode (plugin users, scheduled cloud run)
 
