@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "uk-company-marketplace": {
+      "source": {
+        "source": "github",
+        "repo": "kahlery/uk-company-plugin"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "uk-company@uk-company-marketplace": true
+  }
+}
