@@ -2,6 +2,48 @@
 
 A "virtual accountant" plugin for UK limited companies. It covers bookkeeping, annual accounts, corporation tax, VAT, payroll, dividends, director tax and Companies House filings. It also tracks every deadline and adds them to Apple, Google or Outlook calendars.
 
+## How it works
+
+```mermaid
+flowchart TD
+    U([You ask a question<br/>or run /uk-company:...]) --> CC
+
+    subgraph CC [Claude Code session]
+        direction TB
+        L["1 · Load plugin<br/>13 skill descriptions in context"]
+        H["2 · SessionStart hook<br/>shows overdue and next-30-day deadlines"]
+        S["3 · Matching skill loads<br/>skills/&lt;name&gt;/SKILL.md<br/>rules, questions, commands"]
+        L --> H --> S
+    end
+
+    S -->|runs| CLI["4 · scripts/ukco.py<br/>tax, deadlines, ledger, .ics, rates"]
+    CLI -->|reads| R[(data/rates.json<br/>official rates and thresholds)]
+    CLI <-->|profile, knowledge| K[(5 · Company memory<br/>ukco service or ~/.ukco)]
+    CLI -->|.ics file| CAL[Apple / Google / Outlook calendar]
+    S --> A([Answer, filing steps,<br/>documents, reminders])
+
+    subgraph JOBS [Background jobs]
+        direction TB
+        W["Weekly update<br/>skills/weekly-update"]
+        M["Hourly mail-watch<br/>skills/mail-watch"]
+    end
+
+    GOV[GOV.UK, HMRC, HM Treasury,<br/>Companies House, legislation.gov.uk<br/>data/sources.json] -->|feeds and pages| W
+    W -->|official figures only| R
+    W -->|rule changes| S
+    W -->|pull request or email digest| U
+    GM[Gmail: HMRC / Companies House letters] -->|read-only| M
+    M -->|facts and open actions| K
+```
+
+1. **Load:** Claude Code installs the plugin and keeps only each skill's one-line description in context.
+2. **Hook:** at session start, a hook prints what is overdue or due in the next 30 days.
+3. **Skill:** your question is matched to a skill (e.g. `vat`, `corporation-tax`); its SKILL.md tells Claude the rules, what to ask and which commands to run. `advisor` routes general questions.
+4. **Script:** numbers never come from memory: `ukco.py` computes them from `data/rates.json`.
+5. **Memory:** the company profile and knowledge live on the ukco service after Companies House authorisation, or locally in `~/.ukco`.
+
+The **weekly update** keeps rates and rules current from official sources only (locally with an email digest, or in the cloud as a pull request), and the **mail-watch** turns official letters in your inbox into facts and open actions.
+
 ## Installation
 
 ```bash
