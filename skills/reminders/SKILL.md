@@ -56,11 +56,11 @@ Needs an email-sending tool (for example a Gmail `send_message` tool). If none i
 Send **one** email to `notify_email` (with several companies: one section per company, company name in each item):
 
 - **Subject:** one item: `[<Company>] <title> – <N> days left (<date>)`; due today: `[<Company>] DUE TODAY: <title>`; several: `[<Company>] <n> upcoming deadlines – next: <title> in <N> days`.
-- **Body:** always use the plugin's email layout (colourful, formatted). Write a JSON spec and render it, never hand-write HTML:
+- **Body:** always use the plugin's email layout (plain and formal). Write a JSON spec and render it, never hand-write HTML:
   ```bash
   $UKCO email-html /tmp/reminder.json --out /tmp/reminder.html --text-out /tmp/reminder.txt
   ```
-  Send the `.html` as `htmlBody` and the `.txt` as `body`. Spec: `company`; `tone` = `red` if due today or overdue, `amber` if ≤ 7 days, else `blue`; `title` (e.g. "Corporation Tax payment due in 14 days"); `subtitle` (weekday and date); `summary` tiles (days left, due date, and the amount if known); a section "Due soon" (or "Due today" / "Overdue", tone red) with one item per reminder (`badge` "<N> days", `date`, `body`, `bullets`, `link` to the official how-to page); optionally a section "Coming up next" (tone blue) with the other deadlines in the next 60 days; `cta` to the calendar event or the filing service; `footer` as below. For each deadline, soonest first, include:
+  Send the `.html` as `htmlBody` and the `.txt` as `body`. Spec (plain, formal layout; no emoji, no exclamation marks): `company`; `subtitle` "Deadline reminder"; `title` (e.g. "Corporation Tax payment due in 14 days"); `banner` {`title` "Important" (or "Due today" / "Overdue" with tone `red`), `text` the one thing to do and by when, including a weekend note}; `summary` rows: What, Due (weekday, date, days left), Who to file with or pay, If late (the penalty); a section "What you need to do" with one item per reminder (`badge` "Due in <N> days" with tone `amber`, or `red` when due today or overdue; `body`; `bullets`; `link` to the official how-to page); optionally "Also coming up" with the other deadlines in the next 60 days (tags tone `blue`); `cta` to the calendar event or the filing service; `footer` as below. For each deadline, soonest first, include:
   - the title, the date (with the weekday, and a note to finish a working day earlier if it falls on a weekend), and days left
   - what has to be done and where: HMRC online services for Corporation Tax / CT600 / VAT / PAYE, Companies House WebFiling or an approved software provider for accounts and the confirmation statement
   - the penalty for missing it, if known

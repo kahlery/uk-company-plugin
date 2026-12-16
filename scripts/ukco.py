@@ -1152,16 +1152,17 @@ def cmd_rates_set(a):
 
 
 # ------------------------------------------------------------ email (HTML)
-# One consistent, colourful, email-client-safe layout (tables + inline CSS) for every email the plugin sends.
-TONES = {  # accent, soft background, text on soft
-    "red": ("#c0392b", "#fdecea", "#7f1d1d"), "amber": ("#d97706", "#fff4e0", "#7c4a03"),
-    "green": ("#1e8e5a", "#e6f6ee", "#14532d"), "blue": ("#1f3a68", "#e8eef8", "#1f3a68"),
-    "teal": ("#0f766e", "#e0f2f1", "#134e4a"), "grey": ("#5b6575", "#f1f3f6", "#374151"),
+# Plain, formal layout in the spirit of the open-source GOV.UK Design System patterns (black text, summary
+# lists, tags, notification banner, green button). It deliberately uses NO government branding (no crown,
+# no GOV.UK header or logo, no Transport typeface): the header names the uk-company plugin, and the footer says
+# the email is not from HMRC or Companies House. Tables + inline CSS so it renders in Gmail, Outlook, Apple Mail.
+TAGS = {  # tone -> (tag background, tag text)
+    "red": ("#f4cdc6", "#2a0b06"), "amber": ("#fff7bf", "#594d00"), "green": ("#cce2d8", "#005a30"),
+    "blue": ("#bbd4ea", "#0c2d4a"), "teal": ("#bfe3e0", "#10403c"), "grey": ("#e5e6e7", "#282d30"),
 }
-
-
-def _tone(name: str | None, default="blue"):
-    return TONES.get((name or default).lower(), TONES[default])
+BANNER = {"red": "#d4351c", "amber": "#1d70b8", "blue": "#1d70b8", "teal": "#1d70b8", "grey": "#1d70b8",
+          "green": "#00703c"}
+INK, MUTED, RULE, LINK, BRAND = "#0b0c0c", "#505a5f", "#b1b4b6", "#1d70b8", "#1f3a68"
 
 
 def _esc(t) -> str:
@@ -1174,93 +1175,98 @@ def _safe_url(u: str) -> str:
     return _esc(u) if u.startswith(("https://", "http://", "mailto:")) else ""
 
 
+def _tag(text, tone) -> str:
+    bg, fg = TAGS.get((tone or "grey").lower(), TAGS["grey"])
+    return (f'<strong style="display:inline-block;background:{bg};color:{fg};font-size:14px;font-weight:700;'
+            f'line-height:1.25;padding:2px 8px 3px;vertical-align:middle;">{_esc(text)}</strong>')
+
+
 def render_email(spec: dict) -> tuple[str, str]:
-    """spec -> (html, text). Keys: company, title, subtitle, tone, summary[{label,value,tone}],
-    sections[{heading,tone,intro,items[{title,date,badge,badge_tone,body,bullets[],link,link_text}]}],
-    cta{text,url}, footer."""
-    acc, soft, ink = _tone(spec.get("tone"))
-    font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+    """spec -> (html, text). Keys: company, title, subtitle, tone, banner{title,text,tone},
+    summary[{label,value,tone}], sections[{heading,tone,intro,items[{title,date,badge,badge_tone,body,bullets[],
+    link,link_text}]}], cta{text,url}, footer."""
+    font = "Arial,Helvetica,sans-serif"
     H, T = [], []
-    H.append(f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+    p = f"margin:0 0 15px;font-size:16px;line-height:1.5;color:{INK};"
+    H.append(f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
              f'<title>{_esc(spec.get("title"))}</title></head>'
-             f'<body style="margin:0;padding:0;background:#eef1f5;font-family:{font};color:#1f2937;">'
-             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f5;padding:24px 0;">'
-             f'<tr><td align="center"><table role="presentation" width="640" cellpadding="0" cellspacing="0" '
-             f'style="max-width:640px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;'
-             f'box-shadow:0 2px 10px rgba(16,24,40,.08);">')
-    # header band
-    H.append(f'<tr><td style="background:{acc};background-image:linear-gradient(135deg,{acc},#12223f);padding:26px 32px;">'
-             f'<div style="font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:#f2c27a;font-weight:600;">'
-             f'{_esc(spec.get("company") or "uk-company")}</div>'
-             f'<div style="font-size:24px;line-height:1.3;font-weight:700;color:#ffffff;margin-top:6px;">{_esc(spec.get("title"))}</div>'
-             + (f'<div style="font-size:15px;color:#dbe4f0;margin-top:6px;">{_esc(spec.get("subtitle"))}</div>' if spec.get("subtitle") else "")
-             + '</td></tr>')
-    T += [str(spec.get("company") or "uk-company").upper(), str(spec.get("title") or "")]
-    if spec.get("subtitle"):
-        T.append(str(spec["subtitle"]))
-    T.append("")
-    # summary tiles
-    tiles = spec.get("summary") or []
-    if tiles:
-        w = int(100 / len(tiles))
-        cells = []
-        for t in tiles:
-            a, sft, ik = _tone(t.get("tone"), "blue")
-            cells.append(f'<td width="{w}%" style="padding:6px;"><div style="background:{sft};border-radius:10px;padding:14px 12px;'
-                         f'text-align:center;border-top:4px solid {a};"><div style="font-size:26px;font-weight:700;color:{a};">'
-                         f'{_esc(t.get("value"))}</div><div style="font-size:12px;color:{ik};margin-top:2px;">{_esc(t.get("label"))}</div></div></td>')
-            T.append(f"{t.get('label')}: {t.get('value')}")
-        H.append(f'<tr><td style="padding:18px 26px 4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">'
-                 f'<tr>{"".join(cells)}</tr></table></td></tr>')
+             f'<body style="margin:0;padding:0;background:#f3f2f1;font-family:{font};color:{INK};">'
+             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f2f1;">'
+             f'<tr><td align="center" style="padding:0;">'
+             f'<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#ffffff;">')
+    # header: the plugin's own name, no government branding
+    H.append(f'<tr><td style="padding:18px 30px 14px;border-bottom:8px solid {BRAND};">'
+             f'<span style="font-size:22px;font-weight:700;color:{BRAND};letter-spacing:-0.3px;">uk-company</span>'
+             f'<span style="font-size:16px;color:{MUTED};padding-left:10px;">company compliance assistant</span></td></tr>')
+    H.append('<tr><td style="padding:30px 30px 10px;">')
+    cap = " · ".join(x for x in (spec.get("company"), spec.get("subtitle")) if x)
+    if cap:
+        H.append(f'<p style="margin:0 0 5px;font-size:19px;color:{MUTED};">{_esc(cap)}</p>')
+    H.append(f'<h1 style="margin:0 0 25px;font-size:32px;line-height:1.1;font-weight:700;color:{INK};">{_esc(spec.get("title"))}</h1>')
+    T += [str(spec.get("title") or ""), cap, ""]
+    b = spec.get("banner")
+    if b:
+        bc = BANNER.get((b.get("tone") or "blue").lower(), "#1d70b8")
+        H.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:5px solid {bc};margin:0 0 30px;">'
+                 f'<tr><td style="background:{bc};padding:4px 15px 6px;color:#ffffff;font-size:16px;font-weight:700;">'
+                 f'{_esc(b.get("title") or "Important")}</td></tr><tr><td style="padding:15px 15px 5px;">'
+                 f'<p style="{p}font-weight:700;font-size:19px;">{_esc(b.get("text"))}</p></td></tr></table>')
+        T += [f"{(b.get('title') or 'Important').upper()}: {b.get('text')}", ""]
+    rows = spec.get("summary") or []
+    if rows:
+        H.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 30px;border-collapse:collapse;">')
+        for r in rows:
+            H.append(f'<tr><td style="padding:10px 20px 10px 0;border-bottom:1px solid {RULE};font-size:16px;font-weight:700;'
+                     f'color:{INK};width:38%;vertical-align:top;">{_esc(r.get("label"))}</td>'
+                     f'<td style="padding:10px 0;border-bottom:1px solid {RULE};font-size:16px;color:{INK};vertical-align:top;">'
+                     f'{_esc(r.get("value"))}</td></tr>')
+            T.append(f"{r.get('label')}: {r.get('value')}")
+        H.append('</table>')
         T.append("")
-    # sections
     for sec in spec.get("sections") or []:
-        a, sft, ik = _tone(sec.get("tone"))
-        H.append(f'<tr><td style="padding:18px 32px 4px;"><div style="font-size:17px;font-weight:700;color:{ik};'
-                 f'border-left:5px solid {a};padding-left:10px;">{_esc(sec.get("heading"))}</div>'
-                 + (f'<div style="font-size:14px;color:#4b5563;margin:8px 0 0 15px;">{_esc(sec.get("intro"))}</div>' if sec.get("intro") else "")
-                 + '</td></tr>')
-        T += [str(sec.get("heading") or "").upper(), "-" * min(len(str(sec.get("heading") or "")), 60)]
+        H.append(f'<h2 style="margin:10px 0 15px;font-size:24px;line-height:1.25;font-weight:700;color:{INK};">{_esc(sec.get("heading"))}</h2>')
+        T += [str(sec.get("heading") or ""), "-" * min(len(str(sec.get("heading") or "")), 60)]
         if sec.get("intro"):
-            T.append(str(sec["intro"]))
+            H.append(f'<p style="{p}">{_esc(sec["intro"])}</p>'); T.append(str(sec["intro"]))
         for it in sec.get("items") or []:
-            ba, bs, bi = _tone(it.get("badge_tone") or sec.get("tone"))
-            badge = (f'<span style="display:inline-block;background:{ba};color:#fff;font-size:12px;font-weight:700;'
-                     f'border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:middle;">{_esc(it.get("badge"))}</span>'
-                     if it.get("badge") else "")
-            date = (f'<div style="font-size:13px;color:{a};font-weight:600;margin-top:4px;">{_esc(it.get("date"))}</div>'
-                    if it.get("date") else "")
-            body = f'<div style="font-size:14px;line-height:1.55;color:#374151;margin-top:6px;">{_esc(it.get("body"))}</div>' if it.get("body") else ""
-            bullets = ""
+            tag = ("&nbsp;" + _tag(it["badge"], it.get("badge_tone") or sec.get("tone"))) if it.get("badge") else ""
+            H.append(f'<div style="border-bottom:1px solid {RULE};padding:0 0 15px;margin:0 0 15px;">'
+                     f'<p style="margin:0 0 5px;font-size:19px;line-height:1.3;font-weight:700;color:{INK};">{_esc(it.get("title"))}{tag}</p>')
+            if it.get("date"):
+                H.append(f'<p style="margin:0 0 10px;font-size:16px;color:{MUTED};">{_esc(it["date"])}</p>')
+            if it.get("body"):
+                H.append(f'<p style="{p}">{_esc(it["body"])}</p>')
             if it.get("bullets"):
-                bullets = ('<ul style="margin:6px 0 0 18px;padding:0;font-size:14px;line-height:1.55;color:#374151;">'
-                           + "".join(f"<li>{_esc(b)}</li>" for b in it["bullets"]) + "</ul>")
+                H.append(f'<ul style="margin:0 0 15px;padding-left:20px;font-size:16px;line-height:1.5;color:{INK};">'
+                         + "".join(f'<li style="margin-bottom:5px;">{_esc(x)}</li>' for x in it["bullets"]) + "</ul>")
             url = _safe_url(it.get("link"))
-            link = (f'<div style="margin-top:8px;"><a href="{url}" style="color:{a};font-weight:600;font-size:14px;'
-                    f'text-decoration:none;">{_esc(it.get("link_text") or "Open source")} &rarr;</a></div>' if url else "")
-            H.append(f'<tr><td style="padding:10px 32px 0;"><div style="background:{sft};border-radius:10px;padding:14px 16px;">'
-                     f'<div style="font-size:15px;font-weight:700;color:#111827;">{_esc(it.get("title"))}{badge}</div>'
-                     f'{date}{body}{bullets}{link}</div></td></tr>')
-            line = f"* {it.get('title')}" + (f" [{it.get('badge')}]" if it.get("badge") else "")
-            T.append(line)
+            if url:
+                H.append(f'<p style="margin:0;font-size:16px;"><a href="{url}" style="color:{LINK};text-decoration:underline;">'
+                         f'{_esc(it.get("link_text") or "Read the guidance")}</a></p>')
+            H.append('</div>')
+            T.append(f"* {it.get('title')}" + (f" [{it.get('badge')}]" if it.get("badge") else ""))
             for k in ("date", "body"):
                 if it.get(k):
                     T.append(f"  {it[k]}")
-            for b in it.get("bullets") or []:
-                T.append(f"  - {b}")
+            for x in it.get("bullets") or []:
+                T.append(f"  - {x}")
             if url:
                 T.append(f"  {it.get('link')}")
         T.append("")
     cta = spec.get("cta") or {}
     if _safe_url(cta.get("url")):
-        H.append(f'<tr><td align="center" style="padding:24px 32px 6px;"><a href="{_safe_url(cta["url"])}" '
-                 f'style="display:inline-block;background:#f2a93b;color:#12223f;font-weight:700;font-size:15px;'
-                 f'padding:12px 26px;border-radius:8px;text-decoration:none;">{_esc(cta.get("text") or "Open")}</a></td></tr>')
-        T += [f"{cta.get('text') or 'Open'}: {cta['url']}", ""]
+        H.append(f'<p style="margin:15px 0 30px;"><a href="{_safe_url(cta["url"])}" style="display:inline-block;background:#00703c;'
+                 f'color:#ffffff;font-size:19px;line-height:1;padding:10px 14px 9px;text-decoration:none;'
+                 f'box-shadow:0 2px 0 #002d18;">{_esc(cta.get("text") or "Continue")}</a></p>')
+        T += [f"{cta.get('text') or 'Continue'}: {cta['url']}", ""]
+    H.append('</td></tr>')
     foot = spec.get("footer") or "Sent by the uk-company plugin."
-    H.append(f'<tr><td style="padding:22px 32px 26px;"><div style="border-top:1px solid #e5e7eb;padding-top:14px;font-size:12px;'
-             f'line-height:1.5;color:#6b7280;">{_esc(foot)}</div></td></tr></table></td></tr></table></body></html>')
-    T.append(str(foot))
+    H.append(f'<tr><td style="padding:20px 30px 30px;background:#f3f2f1;border-top:1px solid {RULE};">'
+             f'<p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:{MUTED};">{_esc(foot)}</p>'
+             f'<p style="margin:0;font-size:14px;line-height:1.5;color:{MUTED};">This email was sent by your own uk-company '
+             f'Claude Code plugin. It is not from HMRC or Companies House. Always sign in to their services directly, never '
+             f'through a link you did not expect.</p></td></tr></table></td></tr></table></body></html>')
+    T += [str(foot), "This email was sent by your own uk-company Claude Code plugin. It is not from HMRC or Companies House."]
     return "".join(H), "\n".join(T)
 
 
@@ -1452,7 +1458,7 @@ def recent_update_note(days=7) -> str:
 # With an account (device-flow sign-in) and a company verified through the official Companies House OAuth,
 # the server is the source of truth for the profile, knowledge, mail-watch state/log and alerts. ~/.ukco keeps
 # a read cache (fast hook, offline), the credentials fallback file, and local-only data (ledger).
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 DEFAULT_SERVER_URL = "https://ukco.169-58-181-191.sslip.io"
 KEYCHAIN_SERVICE = os.environ.get("UKCO_KEYCHAIN_SERVICE", "ukco")  # override only for tests
 SETUP_HINT = "not connected to ukco service — run /uk-company:setup"

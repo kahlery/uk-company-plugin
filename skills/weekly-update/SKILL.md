@@ -151,7 +151,7 @@ Otherwise send nothing.
 
 Email requirements:
 - Write it in English unless `language` is set to another language (default "en"); official UK terms always stay in English.
-- **Always use the plugin's email layout** (colourful, formatted, the same for every plugin email). Write a JSON spec and render it; never hand-write HTML:
+- **Always use the plugin's email layout** (plain and formal, the same for every plugin email). Write a JSON spec and render it; never hand-write HTML:
   ```bash
   $UKCO email-html /tmp/weekly-email.json --out /tmp/weekly-email.html --text-out /tmp/weekly-email.txt
   ```
@@ -170,24 +170,26 @@ Never put secrets, API keys or bank details in the email.
 
 ### Email spec (weekly)
 
+The layout is plain and formal (black text, a notification banner, a summary list, small coloured tags, a green button), in the style of the open-source GOV.UK Design System patterns but with **no government branding**: the header names the uk-company plugin and the footer says the email is not from HMRC or Companies House. Write plainly: short sentences, no emoji, no exclamation marks, no marketing tone.
+
 ```json
-{"company": "<Company name, or 'Your companies' for several>", "tone": "blue",
- "title": "Weekly UK tax & compliance update", "subtitle": "Week to <date> · plugin <version>",
- "summary": [{"label": "rates updated", "value": "<n>", "tone": "green"},
-             {"label": "affect you", "value": "<n>", "tone": "red"},
-             {"label": "to review", "value": "<n>", "tone": "amber"}],
+{"company": "<Company name, or 'Your companies' for several>",
+ "title": "Weekly tax and compliance update", "subtitle": "Week to <date>",
+ "banner": {"title": "Action needed", "text": "<the single most important thing, with its date>", "tone": "red"},
+ "summary": [{"label": "Rates updated", "value": "<n>"}, {"label": "Changes affecting you", "value": "<n>"},
+             {"label": "For your review", "value": "<n>"}, {"label": "Plugin version", "value": "<version>"}],
  "sections": [
-   {"heading": "Affects <Company>", "tone": "red", "items": [{"title": "...", "badge": "Action", "badge_tone": "red",
-      "date": "by <date>", "body": "what it means", "bullets": ["what to do"], "link": "<gov.uk url>", "link_text": "<page title>"}]},
-   {"heading": "Applied automatically", "tone": "green", "items": [{"title": "<rate>", "body": "old → new from <date>", "link": "..."}]},
-   {"heading": "Upcoming deadlines", "tone": "amber", "items": [{"title": "...", "badge": "<N> days", "date": "<weekday date>"}]},
-   {"heading": "Other relevant news", "tone": "blue", "items": [...]},
-   {"heading": "Needs your review", "tone": "amber", "items": [...]}],
- "cta": {"text": "Review the pull request", "url": "<PR link, when there is one>"},
- "footer": "Run <time> · <n> sources checked · <errors> · uk-company <version>"}
+   {"heading": "What affects <Company>", "items": [{"title": "...", "badge": "Action", "badge_tone": "red",
+      "date": "Effective <date>", "body": "what it means", "bullets": ["what to do"], "link": "<gov.uk url>", "link_text": "<page title>"}]},
+   {"heading": "Rates updated", "items": [{"title": "<rate>", "badge": "Updated", "badge_tone": "green", "body": "old to new from <date>", "link": "..."}]},
+   {"heading": "Upcoming deadlines", "items": [{"title": "...", "badge": "<N> days", "badge_tone": "amber", "date": "<weekday date> · <authority>"}]},
+   {"heading": "Other relevant news", "items": [...]},
+   {"heading": "For your review", "items": [{"title": "...", "badge": "Draft", "badge_tone": "grey", "body": "..."}]}],
+ "cta": {"text": "Review the changes", "url": "<PR link, when there is one>"},
+ "footer": "Weekly update · <n> official sources checked · <errors>"}
 ```
 
-Tones: `red` (action needed / overdue), `amber` (due soon / review), `green` (done / applied), `blue` (information), `teal`, `grey`. Omit empty sections. One section per company when there are several.
+`banner.tone`: `red` (action needed), `green` (all done / no changes), otherwise `blue`; leave the banner out when nothing needs action. Tag tones: `red` action or overdue, `amber` due soon, `green` updated or done, `blue` information, `grey` draft or for review. Omit empty sections; one "What affects <Company>" section per company.
 
 ## 7. Commit
 
