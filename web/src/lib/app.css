@@ -268,7 +268,7 @@ a:focus-visible { border-radius: var(--md-sys-shape-corner-extra-small); text-de
 
 .app-body { margin-left: var(--rail-width); min-height: 100vh; display: flex; flex-direction: column; }
 .top-bar, main, .site-footer > * { width: 100%; max-width: calc(var(--content-max) + 64px); padding-left: 32px; padding-right: 32px; margin-left: auto; margin-right: auto; }
-main.wide, .top-bar.wide { max-width: calc(var(--content-wide) + 64px); }
+main.wide, .top-bar.wide, .site-footer.wide > * { max-width: calc(var(--content-wide) + 64px); }
 .top-bar {
 	position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: var(--space-3); min-height: var(--top-bar-height);
 	background: var(--md-sys-color-surface);
@@ -510,10 +510,10 @@ label, .label { display: block; font: var(--md-sys-typescale-title-small); lette
 .panel .body { font: var(--md-sys-typescale-title-large); }
 .warning-text {
 	display: flex; gap: var(--space-4); align-items: flex-start; margin: 0 0 var(--space-5); padding: var(--space-4) 20px;
-	border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container); font-weight: 500;
+	border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container); font: var(--md-sys-typescale-body-medium); font-weight: 500;
 }
 .warning-text .icon {
-	flex: none; width: 24px; height: 24px; font-size: 0; color: var(--md-sys-color-tertiary); background: currentColor;
+	flex: none; width: 20px; height: 20px; font-size: 0; color: var(--md-sys-color-tertiary); background: currentColor;
 	-webkit-mask: var(--icon-warning) center / contain no-repeat; mask: var(--icon-warning) center / contain no-repeat;
 }
 
@@ -603,6 +603,11 @@ table.table {
 .command { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); padding: 6px 6px 6px 20px; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-high); }
 .command code { flex: 1; min-width: 0; padding: 8px 0; background: none; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .command .copy { flex: none; }
+.link-field {
+	display: block; width: 100%; margin: 0 0 var(--space-4); padding: 14px 20px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-large); resize: none;
+	background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); font: 400 14px/20px var(--md-ref-typeface-mono); overflow-wrap: anywhere; word-break: break-all;
+}
+.link-field:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
 .prompt { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); padding: 10px 10px 10px 16px; border-radius: var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-extra-small); background: var(--app-tone-cloud-bg); color: var(--md-sys-color-on-surface); }
 .prompt .who { flex: none; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-primary); }
 .prompt q { flex: 1; font: var(--md-sys-typescale-body-large); quotes: '“' '”'; }
@@ -850,7 +855,10 @@ footer.site-footer {
 	font: var(--md-sys-typescale-body-medium); letter-spacing: 0.25px; color: var(--md-sys-color-on-surface-variant);
 	text-align: center;
 }
-.footer-inner { border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: var(--space-7) !important; }
+.footer-inner { position: relative; padding-top: var(--space-7) !important; }
+/* The rule spans the content box, so it lines up with the page content above (not its side padding). */
+.footer-inner::before { content: ''; position: absolute; top: 0; left: 32px; right: 32px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+@media (max-width: 599px) { .footer-inner::before { left: 16px; right: 16px; } }
 footer.site-footer a { color: var(--md-sys-color-on-surface); text-decoration: none; }
 footer.site-footer a:hover { color: var(--md-sys-color-primary); text-decoration: underline; }
 .footer-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); justify-content: center; gap: var(--space-5) var(--space-8); }
@@ -1044,6 +1052,9 @@ footer.site-footer .small { font: var(--md-sys-typescale-body-small); letter-spa
 .quick .icon { color: var(--md-sys-color-primary); }
 .phone-only { display: none; }
 @media (max-width: 599px) { .rail-items > li.phone-only { display: contents; } }
+/* The bottom bar is too narrow for long labels: show a short one there. */
+.label-short { display: none; }
+@media (max-width: 599px) { .label-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .label-short { display: inline; } }
 
 .icon-button.inline-icon { display: inline-flex; vertical-align: middle; margin-top: -6px; }
 .banner.warning, .auth-card .banner { font: var(--md-sys-typescale-body-medium); }
