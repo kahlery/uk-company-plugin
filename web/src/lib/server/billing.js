@@ -30,6 +30,8 @@ export async function checkout(user, planId, url) {
 export async function portal(user, url) {
 	if (!user) redirect(303, '/sign-in?next=/account');
 	if (!stripeConfigured() || !user.stripe_customer_id) return { error: 'There is no subscription to manage.' };
-	const s = await stripe().billingPortal.sessions.create({ customer: user.stripe_customer_id, return_url: `${origin(url)}/account` });
+	// A Stripe account shared with other products keeps its own default portal; this site names its own.
+	const configuration = process.env.STRIPE_PORTAL_CONFIGURATION || undefined;
+	const s = await stripe().billingPortal.sessions.create({ customer: user.stripe_customer_id, return_url: `${origin(url)}/account`, configuration });
 	redirect(303, s.url);
 }
