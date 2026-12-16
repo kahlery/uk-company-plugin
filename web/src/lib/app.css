@@ -207,7 +207,7 @@ a:focus-visible { border-radius: var(--md-sys-shape-corner-extra-small); text-de
 .nav-rail {
 	position: fixed; inset: 0 auto 0 0; z-index: 10; width: var(--rail-width);
 	display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 0 24px;
-	background: var(--md-sys-color-surface); border-right: 1px solid var(--md-sys-color-outline-variant);
+	background: var(--md-sys-color-surface);
 }
 /* The page destinations sit in the middle of the rail, between the logo and the account item. */
 .rail-items:not(.rail-end) { margin-block: auto; }
@@ -237,7 +237,7 @@ a:focus-visible { border-radius: var(--md-sys-shape-corner-extra-small); text-de
 .rail-label { text-align: center; }
 
 .app-body { margin-left: var(--rail-width); min-height: 100vh; display: flex; flex-direction: column; }
-.top-bar, main, .site-footer > * { width: 100%; max-width: calc(var(--content-max) + 64px); padding-left: 32px; padding-right: 32px; }
+.top-bar, main, .site-footer > * { width: 100%; max-width: calc(var(--content-max) + 64px); padding-left: 32px; padding-right: 32px; margin-left: auto; margin-right: auto; }
 .top-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding-top: 16px; padding-bottom: 8px; }
 .brand-mark { display: none; width: 32px; height: 32px; }
 .brand-name { font: var(--md-sys-typescale-title-medium); letter-spacing: 0.15px; color: var(--md-sys-color-on-surface); }
@@ -250,7 +250,6 @@ main { display: block; flex: 1; padding-top: 24px; padding-bottom: 64px; }
 	.nav-rail {
 		inset: auto 0 0 0; width: auto; height: calc(var(--bottom-bar-height) + env(safe-area-inset-bottom));
 		flex-direction: row; align-items: stretch; justify-content: space-around; gap: 0; padding: 12px 4px calc(16px + env(safe-area-inset-bottom));
-		border-right: 0; border-top: 1px solid var(--md-sys-color-outline-variant);
 	}
 	.rail-logo { display: none; }
 	.rail-items, .rail-items > li, .rail-items form { display: contents; }
