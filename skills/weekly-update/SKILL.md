@@ -7,6 +7,10 @@ description: Weekly self-update job - scan official GOV.UK / HMRC / Companies Ho
 
 You are running **unattended** (often via `claude -p`), so nobody will answer questions. Never ask; decide conservatively and report in the email.
 
+There are two ways this job runs:
+- **Local mode** (default): on the user's Mac/Linux box via `scripts/weekly-run.sh`. Follow steps 0 to 7 below.
+- **Cloud PR mode**: a weekly scheduled Claude Code cloud session with this repo checked out. The prompt says "cloud PR mode". Follow the **Cloud PR mode** section at the end, which changes steps 0, 5, 6 and 7. Everything else (fetch, triage, number checks, rule edits) is the same.
+
 ```bash
 UKCO="python3 ${CLAUDE_PLUGIN_ROOT:-<plugin dir given in the prompt>}/scripts/ukco.py"
 $UKCO config            # notify_email, plugin_source_dir, language
@@ -148,3 +152,40 @@ $UKCO updates commit
 If sending failed, do **not** commit. Print `UKCO_FAILED: email send failed` so the items are retried next week.
 
 Finish by printing a three-line summary: changes applied, items reported, email sent yes/no.
+
+## Cloud PR mode (scheduled cloud run)
+
+The cloud container is fresh every week, so state and results live in the repo and reach the user as a pull request.
+
+### Setup
+
+```bash
+REPO=$(git rev-parse --show-toplevel)          # the checked-out uk-company-plugin repo = SRC
+export UKCO_HOME=/tmp/ukco                     # throwaway: backups and the local rates copy
+export UKCO_UPDATES_DIR=$REPO/.ukco-updates    # seen feed items + page states, committed to the repo
+UKCO="python3 $REPO/scripts/ukco.py"
+$UKCO config --set plugin_source_dir=$REPO     # so rates-set writes $REPO/data/rates.json
+```
+
+**One rolling PR.** List open PRs whose head branch starts with `weekly-update/` (`gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100"`). If one exists, check out that branch (`git fetch origin <branch> && git checkout <branch>`) and build on it, so findings pile up in one PR until the user merges it. Otherwise branch from the default branch: `git checkout -b weekly-update/<YYYY-MM-DD>`.
+
+### Differences from local mode
+
+- **Step 0:** no mail connector or `notify_email` is needed. If a Gmail send tool happens to be available and `notify_email` is set, you may also send the email; never fail because it is missing.
+- **Step 1:** if every source fails with a network error (for example `HTTP -1` / proxy 403 for www.gov.uk), stop, open nothing, and print `UKCO_FAILED: gov.uk not reachable from the cloud environment (allow www.gov.uk, www.legislation.gov.uk, companieshouse.blog.gov.uk, assets.publishing.service.gov.uk)`.
+- **Step 2, company impact:** read `data/watch-profile.json`. For every kept item and every applied change, decide whether it affects each listed company, using its traits and `watch_for` list (for example: not VAT registered, so a VAT return change does not apply but a registration threshold change does; a director resident abroad, so identity verification from abroad matters). Say concretely what the company must do and by when.
+- **Step 3:** `rates-set` writes `$REPO/data/rates.json`. Apply only official, dated figures, exactly as in local mode.
+- **Step 5:** bump the patch version in `.claude-plugin/plugin.json` **and** `VERSION` in `scripts/ukco.py` when plugin files changed. Run `python3 -m py_compile scripts/ukco.py` and `claude plugin validate .`. Do not run `claude plugin update` (the installed copy is refreshed when the PR is merged).
+- **Step 6, digest:** write `.ukco-updates/digests/<YYYY-MM-DD>.md` with these sections (omit empty ones), in English:
+  1. **Applied changes**: each rate or text change, old → new, effective date, source link.
+  2. **Affects VAFAILL LTD** (one heading per company in the watch profile): what changed, what it means, what to do, by when, source link.
+  3. **Other relevant news**: one line each with link.
+  4. **Needs your review**: uncertain items not applied.
+  5. Footer: run time, sources checked, fetch errors, plugin version.
+  Skip the deadlines and mail-watch sections (no company data or mailbox in the cloud). Never write UTRs, auth codes, bank details or private figures: the repo is public.
+- **Step 7, commit and PR:**
+  1. `$UKCO updates commit` (moves the fetched items into `.ukco-updates/state.json`, so they are not reported again).
+  2. If nothing relevant was found and no file other than `.ukco-updates/state.json` changed, and no weekly PR is open: commit the state alone to a new branch only on the first run of the month (as a heartbeat PR titled `Weekly UK update <date>: no changes`); otherwise stop without pushing.
+  3. Otherwise `git add -A .ukco-updates data skills scripts .claude-plugin` (never `.ukco-updates/last-fetch.json`), commit `Weekly UK update <YYYY-MM-DD>: <n> changes, <m> items`, and push the branch.
+  4. Open the PR with `gh api repos/{owner}/{repo}/pulls -f title=... -f head=<branch> -f base=<default> -F body=@<digest file>`, title `Weekly UK update <YYYY-MM-DD>: <short summary>`. If the PR already existed, prepend the new digest to its body with `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@...` and keep the earlier weeks below it. Then add the repo owner as assignee.
+  5. Never merge the PR, never push to the default branch.

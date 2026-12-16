@@ -1,5 +1,5 @@
 {
-  "_note": "Official sources watched by the weekly update job. 'page' = GOV.UK content API path (change detected via public_updated_at + change_history; a 404 page is reported when it first appears). 'feed' = Atom/RSS. Placeholders: {ty} = current tax year as 2026-to-2027, {ty_next} = next tax year.",
+  "_note": "Official sources watched by the weekly update job. 'page' = GOV.UK content API path (change detected via public_updated_at + change_history; a 404 page is reported when it first appears). 'feed' = Atom/RSS. Placeholders: {ty} = current tax year as 2026-to-2027, {ty_next} = next tax year. Feeds may be Atom or RSS. legislation.gov.uk feeds list every new UK statutory instrument / Act; triage keeps only tax, NIC, VAT, companies and Finance items.",
   "pages": [
     {"path": "guidance/rates-and-thresholds-for-employers-{ty}", "area": "payroll", "rates": true},
     {"path": "guidance/rates-and-thresholds-for-employers-{ty_next}", "area": "payroll", "rates": true, "watch_appearance": true},
@@ -18,7 +18,12 @@
     {"path": "guidance/verifying-your-identity-for-companies-house", "area": "companies_house"},
     {"path": "government/publications/companies-house-fees", "area": "companies_house", "rates": true},
     {"path": "government/collections/hmrc-employer-bulletins", "area": "payroll"},
-    {"path": "government/collections/agent-updates", "area": "all"}
+    {"path": "government/collections/agent-updates", "area": "all"},
+    {"path": "government/collections/hmrc-agent-update", "area": "all"},
+    {"path": "government/collections/finance-bill", "area": "all"},
+    {"path": "government/collections/budget-documents", "area": "all"},
+    {"path": "guidance/companies-house-fees", "area": "companies_house", "rates": true},
+    {"path": "government/publications/rates-and-allowances-beneficial-loan-arrangements-hmrc-official-rates/beneficial-loan-arrangements-hmrc-official-rates", "area": "director_tax", "rates": true}
   ],
   "feeds": [
     {"name": "HMRC news", "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=hm-revenue-customs", "area": "all"},
@@ -26,6 +31,11 @@
     {"name": "HM Treasury news (Budgets, fiscal events)", "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=hm-treasury", "area": "all"},
     {"name": "Companies House news", "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=companies-house", "area": "companies_house"},
     {"name": "Companies House guidance", "url": "https://www.gov.uk/search/guidance-and-regulation.atom?organisations%5B%5D=companies-house", "area": "companies_house"},
-    {"name": "Companies House blog", "url": "https://companieshouse.blog.gov.uk/feed/", "area": "companies_house"}
+    {"name": "Companies House blog", "url": "https://companieshouse.blog.gov.uk/feed/", "area": "companies_house"},
+    {"name": "HMRC policy papers & consultations", "url": "https://www.gov.uk/search/policy-papers-and-consultations.atom?organisations%5B%5D=hm-revenue-customs", "area": "all"},
+    {"name": "HM Treasury policy papers (Budget, OOTLAR, Finance Bill)", "url": "https://www.gov.uk/search/policy-papers-and-consultations.atom?organisations%5B%5D=hm-treasury", "area": "all"},
+    {"name": "HMRC Agent Update", "url": "https://www.gov.uk/government/collections/hmrc-agent-update.atom", "area": "all"},
+    {"name": "New UK statutory instruments", "url": "https://www.legislation.gov.uk/new/uksi/data.feed", "area": "legislation"},
+    {"name": "New UK Acts (Finance Acts)", "url": "https://www.legislation.gov.uk/new/ukpga/data.feed", "area": "legislation"}
   ]
 }

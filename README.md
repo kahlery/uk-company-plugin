@@ -79,6 +79,10 @@ bash scripts/schedule-weekly.sh uninstall
 
 The Mac needs to be on. If it is asleep at the scheduled time, the job runs when it wakes. Logs are kept in `~/.ukco/updates/logs/`, the digests in `~/.ukco/updates/CHANGELOG.md`, and backups in `~/.ukco/updates/backups/`.
 
+### Cloud PR mode (no Mac needed)
+
+A weekly Claude Code cloud schedule can run the same job against this repo instead. It pulls the GOV.UK, HMRC, HM Treasury, Companies House and legislation.gov.uk feeds in [`data/sources.json`](data/sources.json), updates `data/rates.json` and the skill texts from official sources only, checks every change against the companies in [`data/watch-profile.json`](data/watch-profile.json), and opens (or extends) one `weekly-update/<date>` pull request with a digest. Merging the PR is what updates the plugin. Seen items are kept in `.ukco-updates/state.json` so nothing is reported twice. The cloud environment must allow `www.gov.uk`, `www.legislation.gov.uk`, `companieshouse.blog.gov.uk` and `assets.publishing.service.gov.uk`. See "Cloud PR mode" in [`skills/weekly-update/SKILL.md`](skills/weekly-update/SKILL.md).
+
 ## Hourly mail-watch (company knowledge from your email)
 
 Every hour, `scripts/mailwatch-run.sh` runs a short headless `claude -p` session (on **Haiku**) with the [`mail-watch`](skills/mail-watch/SKILL.md) skill.

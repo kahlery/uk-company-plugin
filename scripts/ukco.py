@@ -1151,7 +1151,7 @@ def cmd_rates_set(a):
 
 
 # --------------------------------------------------------------- updates
-UPD = HOME / "updates"
+UPD = Path(os.environ.get("UKCO_UPDATES_DIR") or HOME / "updates").expanduser()  # cloud runs keep state in the repo
 UA = "ukco-compliance-watch/1.0 (+https://www.gov.uk)"
 
 
@@ -1288,7 +1288,7 @@ def recent_update_note(days=7) -> str:
 # With an account (device-flow sign-in) and a company verified through the official Companies House OAuth,
 # the server is the source of truth for the profile, knowledge, mail-watch state/log and alerts. ~/.ukco keeps
 # a read cache (fast hook, offline), the credentials fallback file, and local-only data (ledger).
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 DEFAULT_SERVER_URL = "https://ukco.169-58-181-191.sslip.io"
 KEYCHAIN_SERVICE = os.environ.get("UKCO_KEYCHAIN_SERVICE", "ukco")  # override only for tests
 SETUP_HINT = "not connected to ukco service — run /uk-company:setup"
