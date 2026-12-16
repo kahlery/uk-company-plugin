@@ -12,7 +12,11 @@ export async function POST({ request }) {
 	} catch {
 		error(400, 'bad signature');
 	}
-	if (alreadyHandled(event.id)) return json({ received: true, duplicate: true });
+	// One line per event: type and id only, never the payload.
+	if (alreadyHandled(event.id)) {
+		console.log(`stripe webhook ${event.type} ${event.id} duplicate`);
+		return json({ received: true, duplicate: true });
+	}
 	switch (event.type) {
 		case 'checkout.session.completed': {
 			const s = event.data.object;
@@ -29,5 +33,6 @@ export async function POST({ request }) {
 			break;
 	}
 	markHandled(event.id);
+	console.log(`stripe webhook ${event.type} ${event.id}`);
 	return json({ received: true });
 }

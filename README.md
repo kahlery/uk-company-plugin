@@ -73,11 +73,19 @@ The **daily reminders** email you before every deadline, the **weekly update** k
 ## Installation
 
 ```bash
+# From inside Claude Code, install from GitHub:
+/plugin marketplace add kahlery/uk-company-plugin
+/plugin install uk-company@uk-company-marketplace
+```
+
+For development, from a local clone:
+
+```bash
 # From inside Claude Code:
 /plugin marketplace add /path/to/uk-company-plugin
 /plugin install uk-company@uk-company-marketplace
 
-# or, for development, in a single session:
+# or in a single session:
 claude --plugin-dir /path/to/uk-company-plugin
 ```
 

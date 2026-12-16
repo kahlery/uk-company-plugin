@@ -20,6 +20,8 @@ export async function checkout(user, planId, url) {
 		line_items: [{ price, quantity: 1 }],
 		allow_promotion_codes: true,
 		billing_address_collection: 'auto',
+		// Always charge in pounds sterling, not a converted local currency.
+		adaptive_pricing: { enabled: false },
 		success_url: `${origin(url)}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
 		cancel_url: `${origin(url)}/pricing`
 	});

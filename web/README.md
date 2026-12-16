@@ -57,15 +57,33 @@ What the owner needs to do once:
      `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated` and
      `customer.subscription.deleted`. Copy the signing secret.
    - Settings > Billing > Customer portal: turn it on and allow switching between the two prices and cancelling.
+     Charge upgrades at once with prorations (`always_invoice`), as the [Terms](src/routes/terms/+page.svelte) say.
+     If the Stripe account also serves other products, create a separate portal configuration for this site and put
+     its ID (`bpc_...`) in `STRIPE_PORTAL_CONFIGURATION`. Otherwise leave it empty and the default portal is used.
 3. **Server** (Node 22.13+ and Caddy):
    ```bash
    sudo useradd --system ukcompany && sudo mkdir -p /var/lib/ukcompany && sudo chown ukcompany /var/lib/ukcompany
    sudo git clone https://github.com/kahlery/uk-company-plugin /opt/ukcompany
+   sudo git config --global --add safe.directory /opt/ukcompany   # lets root run git pull in the checkout
    cd /opt/ukcompany/web && npm ci && npm run build
    sudo cp .env.example /etc/ukcompany.env && sudo chmod 600 /etc/ukcompany.env   # fill in the Stripe values
    sudo cp deploy/ukcompany.service /etc/systemd/system/ && sudo systemctl enable --now ukcompany
-   sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy   # HTTPS certificate is automatic
    ```
+   Keep `HOST=127.0.0.1` in `/etc/ukcompany.env`, so the app is only reachable through Caddy.
+
+   **Caddy:** do not copy `deploy/Caddyfile` over `/etc/caddy/Caddyfile` if the server already runs Caddy for other
+   sites. Add the block as its own site file and import it from the main Caddyfile:
+   ```bash
+   sudo mkdir -p /etc/caddy/sites
+   sudo cp deploy/Caddyfile /etc/caddy/sites/ukcompany.caddy
+   # once, if the main Caddyfile does not import the folder yet:
+   echo 'import /etc/caddy/sites/*.caddy' | sudo tee -a /etc/caddy/Caddyfile
+   sudo caddy validate --config /etc/caddy/Caddyfile
+   sudo systemctl reload caddy   # the HTTPS certificate is automatic
+   ```
+   On a server with no other Caddy sites, `deploy/Caddyfile` can be used as the whole `/etc/caddy/Caddyfile`.
+
+   To update later: `cd /opt/ukcompany && sudo git pull && cd web && sudo npm ci && sudo npm run build && sudo systemctl restart ukcompany`.
 4. Back up `/var/lib/ukcompany/ukcompany.sqlite` (for example `sqlite3 ... ".backup ..."` nightly).
 
 Test a payment end to end with Stripe test keys and card `4242 4242 4242 4242` before switching to live keys.
