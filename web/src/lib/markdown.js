@@ -16,9 +16,18 @@ const md = new Marked({
 	}
 });
 
+const CALLOUTS = { NOTE: 'Note', TIP: 'Tip', IMPORTANT: 'Important', WARNING: 'Warning', CAUTION: 'Caution' };
+
 /** @param {string} text */
 export function renderMarkdown(text) {
-	return /** @type {string} */ (md.parse(text, { async: false }));
+	const html = /** @type {string} */ (md.parse(text, { async: false }));
+	// Raw HTML is escaped above, so these tags can only come from Markdown itself.
+	return html
+		.replace(/<table>/g, '<div class="table-wrap" tabindex="0"><table>')
+		.replace(/<\/table>/g, '</table></div>')
+		.replace(/<blockquote>\n<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/g, (_, k) =>
+			`<blockquote class="callout callout-${k.toLowerCase()}">\n<p><strong class="callout-title">${CALLOUTS[/** @type {keyof typeof CALLOUTS} */ (k)]}</strong>`
+		);
 }
 
 export { esc };

@@ -9,5 +9,5 @@ export function load({ locals, params }) {
 	const f = getFile(locals.workspace.id, params.company, params.path);
 	if (!f) error(404, 'Not found');
 	const view = fileView(params.path, f.content.toString('utf8'));
-	return { company: params.company, path: params.path, version: f.version, updated_at: Number(f.updated_at), size: f.size, view };
+	return { path: params.path, version: f.version, file_updated_at: Number(f.updated_at), size: f.size, view };
 }

@@ -29,15 +29,15 @@
 
 <section class="hero" aria-labelledby="hero-title">
 	<div class="hero-text">
-		<p class="eyebrow">Claude Code plugin for UK limited companies</p>
-		<h1 id="hero-title">A virtual accountant for your limited company, inside Claude Code</h1>
-		<p class="lead">
+		<p class="eyebrow reveal">Claude Code plugin for UK limited companies</p>
+		<h1 id="hero-title" class="reveal d1">A virtual accountant for your limited company, inside Claude Code</h1>
+		<p class="lead reveal d2">
 			The uk-company plugin tracks every filing and payment deadline, does the tax maths from official rates and prepares
 			your bookkeeping, accounts and returns. You stay in charge of what gets filed.
 		</p>
-		<div class="button-group">
+		<div class="button-group reveal d3">
 			{#if data.user}
-				<a class="button start" href="/knowledge">Browse your knowledge <Icon name="arrow_forward" /></a>
+				<a class="button start" href="/dashboard">Go to your dashboard <Icon name="arrow_forward" /></a>
 			{:else}
 				<a class="button start" href="/create-account">Get started <Icon name="arrow_forward" /></a>
 			{/if}
@@ -48,7 +48,7 @@
 		{/if}
 	</div>
 
-	<figure class="hero-visual">
+	<figure class="hero-visual reveal d2">
 		<div class="term" role="img" aria-label="Example conversation in Claude Code. The director asks what is due next for Example Ltd. Claude lists one overdue PAYE payment and the next four deadlines, then offers to add them to the calendar.">
 			<div class="term-bar" aria-hidden="true"><span></span><span></span><span></span><b>claude · Example Ltd</b></div>
 			<div class="term-body" aria-hidden="true">
@@ -118,7 +118,7 @@
 				<h3>{plan.name}</h3>
 				<p class="price">{plan.price} {#if plan.period}<span>{plan.period}</span>{/if}</p>
 				<p class="small">{plan.summary}</p>
-				<p class="small"><strong>{seatsLabel(plan)}</strong></p>
+				<p class="small" style="display: flex; align-items: center; gap: 8px"><Icon name="groups" size={20} /><strong>{seatsLabel(plan)}</strong>{#if plan.cloud}<span>· {plan.companies === 1 ? '1 company' : `up to ${plan.companies} companies`}</span>{/if}</p>
 			</li>
 		{/each}
 	</ul>
@@ -178,7 +178,7 @@
 	<p>Install the plugin, run setup, and see what is due next.</p>
 	<div class="button-group">
 		{#if data.user}
-			<a class="button start" href="/knowledge">Browse your knowledge <Icon name="arrow_forward" /></a>
+			<a class="button start" href="/dashboard">Go to your dashboard <Icon name="arrow_forward" /></a>
 		{:else}
 			<a class="button start" href="/create-account">Get started <Icon name="arrow_forward" /></a>
 		{/if}

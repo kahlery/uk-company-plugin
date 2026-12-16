@@ -4,10 +4,11 @@
 </script>
 
 {#if view.kind === 'md'}
-	<div class="doc">{@html view.html}</div>
+	<div class="prose">{@html view.html}</div>
 {:else if view.kind === 'csv'}
-	<div style="overflow-x: auto">
-		<table class="table small">
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrollable region must be reachable by keyboard) -->
+	<div class="table-scroll" tabindex="0" role="region" aria-label="Table">
+		<table class="table">
 			{#if view.rows.length}
 				<thead><tr>{#each view.rows[0] as h}<th scope="col">{h}</th>{/each}</tr></thead>
 			{/if}
@@ -17,5 +18,5 @@
 		</table>
 	</div>
 {:else}
-	<pre>{view.text}</pre>
+	<pre class="plain-text">{view.text}</pre>
 {/if}

@@ -1,6 +1,8 @@
 import { redirect } from '@sveltejs/kit';
 import { planById } from '#lib/plans.js';
+import { companyInsights } from '#lib/server/insights.js';
 import { listCompanies, search } from '#lib/server/storage.js';
+import { label } from '#lib/server/workspace.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export function load({ locals, url }) {
@@ -11,7 +13,11 @@ export function load({ locals, url }) {
 		cloud: planById(ws.plan).cloud,
 		owner: ws.role === 'owner',
 		workspaceId: ws.id,
-		companies: listCompanies(ws.id),
+		workspaceName: label(ws),
+		companies: listCompanies(ws.id).map((c) => {
+			const i = companyInsights(ws.id, c.company);
+			return { ...c, name: i.name, number: i.number, next: i.deadlines?.[0] ?? null, openActions: i.openActions.length };
+		}),
 		q,
 		results: q.length >= 2 ? search(ws.id, q) : null
 	};

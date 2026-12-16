@@ -1,0 +1,40 @@
+import { redirect } from '@sveltejs/kit';
+import { planById } from '#lib/plans.js';
+import { getDb } from '#lib/server/db.js';
+import { companyInsights } from '#lib/server/insights.js';
+import { listCompanies, usage } from '#lib/server/storage.js';
+import { label, seats } from '#lib/server/workspace.js';
+
+/** @type {import('./$types').PageServerLoad} */
+export function load({ locals }) {
+	const user = locals.user;
+	const ws = locals.workspace;
+	if (!user || !ws) redirect(303, '/sign-in?next=/dashboard');
+	const { stripePriceEnv, ...plan } = planById(ws.plan);
+	const tokens = /** @type {any[]} */ (
+		getDb().prepare('SELECT id, name, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY COALESCE(last_used_at, created_at) DESC').all(user.id)
+	).map((t) => ({ id: Number(t.id), name: t.name, created_at: Number(t.created_at), last_used_at: t.last_used_at ? Number(t.last_used_at) : null }));
+	const companies = listCompanies(ws.id).map((c) => {
+		const i = companyInsights(ws.id, c.company);
+		return {
+			company: c.company,
+			name: i.name,
+			number: i.number,
+			files: c.files,
+			bytes: c.bytes,
+			updated_at: c.updated_at,
+			next: i.deadlines?.[0] ?? null,
+			hasCalendar: Boolean(i.deadlinesFile),
+			openActions: i.openActions.length
+		};
+	});
+	return {
+		email: user.email,
+		ws: { id: ws.id, name: label(ws), owner: ws.role === 'owner', owner_email: ws.owner_email, personal: ws.personal },
+		plan,
+		seats: seats(ws),
+		usage: usage(ws.id),
+		companies,
+		tokens
+	};
+}
