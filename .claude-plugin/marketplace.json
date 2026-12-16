@@ -5,7 +5,7 @@
     {
       "name": "uk-company",
       "source": "./",
-      "description": "DIY compliance toolkit for UK limited companies (deadlines, calendar reminders, bookkeeping, accounts, CT, VAT, payroll, dividends)."
+      "description": "DIY compliance toolkit for UK limited companies (deadlines, email and calendar reminders, weekly official updates, bookkeeping, accounts, CT, VAT, payroll, dividends)."
     }
   ]
 }
