@@ -166,7 +166,7 @@ In Claude Code cloud sessions the container is temporary, so point `UKCO_HOME` a
 
 ## Emails
 
-Every email the plugin sends (deadline reminders and the weekly digest) uses one plain, formal layout rendered by `ukco.py email-html spec.json`: black text, a notification banner for the one thing that matters, a summary list, small coloured tags and a green button. It follows the open-source [GOV.UK Design System](https://design-system.service.gov.uk/) patterns but carries no government branding: the header names the uk-company plugin and every email says it is not from HMRC or Companies House. Tables and inline styles make it render in Gmail, Outlook and Apple Mail, with a plain-text version.
+Every email the plugin sends (deadline reminders and the weekly digest) uses one layout in the uk-company brand, rendered by `ukco.py email-html spec.json`: the origami lion logo, slate `#354656` for the brand bar, links and the pill button, a rounded notification card for the one thing that matters, a summary card, and small tonal tags (red overdue, amber due soon, green done). It matches the [website](https://ukcompany.vafaill.co.uk) and carries no government branding: every email says it is not from GOV.UK, HMRC or Companies House. Tables and inline styles make it render in Gmail, Outlook and Apple Mail (light and dark), with a plain-text version.
 
 <p align="center">
   <img src="assets/email-reminder.png" alt="Example deadline reminder email" width="360">

@@ -150,7 +150,7 @@ Otherwise send nothing.
 
 Email requirements:
 - Write it in English unless `language` is set to another language (default "en"); official UK terms always stay in English.
-- **Always use the plugin's email layout** (plain and formal, the same for every plugin email). Write a JSON spec and render it; never hand-write HTML:
+- **Always use the plugin's email layout** (the uk-company brand, the same for every plugin email). Write a JSON spec and render it; never hand-write HTML:
   ```bash
   $UKCO email-html /tmp/weekly-email.json --out /tmp/weekly-email.html --text-out /tmp/weekly-email.txt
   ```
@@ -169,7 +169,7 @@ Never put secrets, API keys or bank details in the email.
 
 ### Email spec (weekly)
 
-The layout is plain and formal (black text, a notification banner, a summary list, small coloured tags, a green button), in the style of the open-source GOV.UK Design System patterns but with **no government branding**: the header names the uk-company plugin and the footer says the email is not from HMRC or Companies House. Write plainly: short sentences, no emoji, no exclamation marks, no marketing tone.
+The layout is the uk-company brand, the same as the website (logo header, slate #354656 bar and pill button, a rounded notification card, a summary card, small tonal tags), with **no government branding**: the footer says the email is not from GOV.UK, HMRC or Companies House. Write plainly: short sentences, no emoji, no exclamation marks, no marketing tone.
 
 ```json
 {"company": "<Company name, or 'Your companies' for several>",
