@@ -14,6 +14,9 @@ export function load({ locals }) {
 export const actions = {
 	checkout: async ({ request, locals, url }) => {
 		const plan = String((await request.formData()).get('plan') ?? '');
+		if (locals.workspace && locals.workspace.role !== 'owner') {
+			return fail(403, { error: `You are in ${locals.workspace.owner_email}’s workspace, whose plan only its owner can change. Switch to your own workspace to choose a plan for it.` });
+		}
 		const r = await checkout(locals.user, plan, url);
 		return fail(400, r);
 	}

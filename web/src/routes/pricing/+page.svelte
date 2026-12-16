@@ -1,5 +1,5 @@
 <script>
-	import { formatBytes } from '#lib/plans.js';
+	import { formatBytes, seatsLabel } from '#lib/plans.js';
 	let { data, form } = $props();
 </script>
 
@@ -37,17 +37,20 @@
 
 <table class="table">
 	<caption>Limits</caption>
-	<thead><tr><th scope="col">Plan</th><th scope="col">Cloud storage</th><th scope="col">Companies in the cloud</th><th scope="col">Price</th></tr></thead>
+	<thead><tr><th scope="col">Plan</th><th scope="col">Cloud storage</th><th scope="col">Companies in the cloud</th><th scope="col">People</th><th scope="col">Price</th></tr></thead>
 	<tbody>
 		{#each data.plans as plan}
 			<tr>
 				<th scope="row">{plan.name}</th>
 				<td>{plan.cloud ? formatBytes(plan.storageBytes) : 'None, local only'}</td>
 				<td>{plan.cloud ? plan.companies : '–'}</td>
+				<td>{seatsLabel(plan)}</td>
 				<td>{plan.price} {plan.period}</td>
 			</tr>
 		{/each}
 	</tbody>
 </table>
+
+<p class="small">People share the owner’s workspace and its cloud knowledge, and count towards the plan’s limit, including the owner. Invite them on the <a href="/workspace">Workspace</a> page.</p>
 
 <p class="small muted">Payments are handled by Stripe. You can cancel at any time on the Account page; your cloud knowledge stays readable, and you can pull it back to your computer.</p>

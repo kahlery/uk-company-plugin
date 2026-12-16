@@ -1,10 +1,11 @@
-// The three plans. Change the limits and price labels here; the amount actually charged comes from the
+// The three plans: the single source of truth for limits, including seats (people in a workspace, counting the
+// owner). Change the limits and price labels here; the amount actually charged comes from the
 // Stripe price ID in the environment variable named by `stripePriceEnv`.
 
 const MB = 1024 * 1024;
 
 /** @typedef {{ id: string, name: string, price: string, period: string, summary: string, cloud: boolean,
- *   companies: number, storageBytes: number, stripePriceEnv: string | null, features: string[] }} Plan */
+ *   companies: number, storageBytes: number, seats: number, stripePriceEnv: string | null, features: string[] }} Plan */
 
 /** @type {Plan[]} */
 export const PLANS = [
@@ -17,8 +18,9 @@ export const PLANS = [
 		cloud: false,
 		companies: 0,
 		storageBytes: 0,
+		seats: 1,
 		stripePriceEnv: null,
-		features: ['Every plugin skill and calculator', 'Local knowledge only (~/.ukco)', 'No cloud storage']
+		features: ['Every plugin skill and calculator', 'Local knowledge only (~/.ukco), readable on this site from your computer', 'Just you (1 person)']
 	},
 	{
 		id: 'starter',
@@ -29,8 +31,9 @@ export const PLANS = [
 		cloud: true,
 		companies: 1,
 		storageBytes: 25 * MB,
+		seats: 3,
 		stripePriceEnv: 'STRIPE_PRICE_STARTER',
-		features: ['1 company', '25 MB of cloud knowledge', 'Sync from any computer or Claude cloud session', 'Browse knowledge on the website']
+		features: ['1 company', '25 MB of cloud knowledge', 'Up to 3 people in your workspace', 'Sync from any computer or Claude cloud session', 'Browse knowledge on the website']
 	},
 	{
 		id: 'pro',
@@ -41,8 +44,9 @@ export const PLANS = [
 		cloud: true,
 		companies: 10,
 		storageBytes: 500 * MB,
+		seats: 10,
 		stripePriceEnv: 'STRIPE_PRICE_PRO',
-		features: ['Up to 10 companies', '500 MB of cloud knowledge', 'Sync from any computer or Claude cloud session', 'Browse and search knowledge on the website']
+		features: ['Up to 10 companies', '500 MB of cloud knowledge', 'Up to 10 people in your workspace', 'Sync from any computer or Claude cloud session', 'Browse and search knowledge on the website']
 	}
 ];
 
@@ -50,6 +54,9 @@ export const PLANS = [
 export function planById(id) {
 	return PLANS.find((p) => p.id === id) ?? PLANS[0];
 }
+
+/** "Just you" or "Up to N people". @param {Plan} plan */
+export const seatsLabel = (plan) => (plan.seats <= 1 ? 'Just you' : `Up to ${plan.seats} people`);
 
 /** @param {number} bytes */
 export function formatBytes(bytes) {

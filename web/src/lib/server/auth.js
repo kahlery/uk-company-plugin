@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getDb, now } from './db.js';
+import { ensurePersonalWorkspaces, getDb, now } from './db.js';
 
 export const SESSION_COOKIE = 'ukco_session';
 const SESSION_DAYS = 30;
@@ -36,9 +36,9 @@ export function checkCredentials(email, password) {
 
 /** @param {string} email @param {string} password */
 export function createUser(email, password) {
-	const r = getDb()
-		.prepare('INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)')
-		.run(email, hashPassword(password), now());
+	const db = getDb();
+	const r = db.prepare('INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)').run(email, hashPassword(password), now());
+	ensurePersonalWorkspaces(db);
 	return Number(r.lastInsertRowid);
 }
 

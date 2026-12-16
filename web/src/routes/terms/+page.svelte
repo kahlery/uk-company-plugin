@@ -40,6 +40,10 @@
 		We offer a Free plan and paid monthly plans (currently Starter at £5 a month and Pro at £15 a month). What each plan includes is shown
 		on the <a href="/pricing">Plans page</a>.
 	</p>
+	<p>
+		Each plan includes a number of people in your workspace, counting you: Free is for you alone, Starter for up to 3 people and Pro for
+		up to 10. The workspace owner pays for the plan.
+	</p>
 	<p>Prices are shown in pounds sterling.</p>
 	<!-- [To review] Confirm VAT status: is VAFAILL LTD VAT-registered, and are prices inclusive or exclusive of VAT? -->
 	<p><strong>[To review]</strong> VAT: we will state here whether prices include VAT once our VAT status is confirmed.</p>
@@ -98,8 +102,14 @@
 		<li>use the service for anything unlawful, or to store content you have no right to store;</li>
 		<li>upload malware, or try to get into other users’ accounts or our systems;</li>
 		<li>overload, probe or disrupt the service, or get round its limits;</li>
-		<li>resell or share the service with people outside your account, other than through plugin sign-ins you approve.</li>
+		<li>resell or share the service with people outside your account, other than through plugin sign-ins you approve and people you invite to your workspace.</li>
 	</ul>
+	<p id="workspaces">
+		If you own a workspace, you decide who you invite to it, and you are responsible for them having the right to see its knowledge and
+		for their use of it under these terms. Every member can read and add to the workspace’s knowledge. You can remove a member at any
+		time on the Workspace page.
+	</p>
+	<!-- [To review] Confirm the owner's responsibility for invited members and whether members need their own acceptance of these terms (they accept them when they create an account). -->
 	<p>If you break these rules, we may suspend or close your account. Where we reasonably can, we will tell you first and give you time to download your files.</p>
 
 	<h2 id="your-content">8. Your content and data</h2>

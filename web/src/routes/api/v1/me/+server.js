@@ -1,18 +1,22 @@
 import { json } from '@sveltejs/kit';
 import { planById } from '#lib/plans.js';
 import { listCompanies, usage } from '#lib/server/storage.js';
-import { requireToken, apiError } from '#lib/server/api.js';
+import { apiAuth } from '#lib/server/api.js';
+import { label, memberCount } from '#lib/server/workspace.js';
 
 /** @type {import('./$types').RequestHandler} */
 export function GET({ request }) {
-	const user = requireToken(request);
-	if (!user) return apiError(401, 'unauthorized', 'Sign in again');
-	const plan = planById(user.plan);
-	const u = usage(user.id);
+	const { user, ws, res } = apiAuth(request);
+	if (res) return res;
+	// `plan` is the plan of the workspace the plugin acts on (its owner's plan); `account_plan` is the user's own.
+	const plan = planById(ws.plan);
+	const u = usage(ws.id);
 	return json({
 		email: user.email,
-		plan: { id: plan.id, name: plan.name, cloud: plan.cloud, companies: plan.companies, storage_bytes: plan.storageBytes },
+		plan: { id: plan.id, name: plan.name, cloud: plan.cloud, companies: plan.companies, storage_bytes: plan.storageBytes, seats: plan.seats },
+		account_plan: planById(user.plan).id,
+		workspace: { id: ws.id, name: label(ws), owner_email: ws.owner_email, role: ws.role, personal: ws.personal, members: memberCount(ws.id) },
 		usage: { bytes: u.bytes, files: u.files, companies: u.companies.length },
-		companies: listCompanies(user.id)
+		companies: listCompanies(ws.id)
 	});
 }

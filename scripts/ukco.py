@@ -7,7 +7,8 @@ personal tax, VAT and a simple CSV bookkeeping ledger.
 
 All data (one folder per company: profile, knowledge, mail-watch state, ledger) is stored locally in
 $UKCO_HOME (default ~/.ukco). On a Starter or Pro plan it can also be synced with uk-company cloud
-(https://ukcompany.vafaill.co.uk): `ukco login`, `ukco cloud sync`. Run `ukco.py --help`.
+(https://ukcompany.vafaill.co.uk): `ukco login`, `ukco cloud sync`. `ukco local` shows the local knowledge on the
+website without uploading it. Run `ukco.py --help`.
 """
 from __future__ import annotations
 
@@ -1531,7 +1532,7 @@ def recent_update_note(days=7) -> str:
 # ========================================================= local store helpers
 # Company knowledge lives in the user's own store ($UKCO_HOME, one folder per company). On a Starter or Pro plan it
 # is also synced with uk-company cloud (see "cloud" below); on Free, or signed out, it stays local only.
-VERSION = "0.8.2"
+VERSION = "0.9.0"
 
 
 class LocalFallback(Exception):
@@ -1919,6 +1920,17 @@ def server_url() -> str:
     return (os.environ.get("UKCO_SERVER_URL") or config().get("server_url") or DEFAULT_SERVER_URL).rstrip("/")
 
 
+def cloud_workspace() -> dict | None:
+    """The workspace chosen with `ukco cloud use` for this server, or None for the user's own (personal) workspace."""
+    w = config().get("cloud_workspace") or {}
+    return w if w.get("server_url") == server_url() and w.get("id") else None
+
+
+def _ws_id() -> int | None:
+    w = cloud_workspace()
+    return int(w["id"]) if w else None
+
+
 def _write_private(p: Path, text: str):
     p.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(str(p), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -2018,6 +2030,8 @@ def cloud_http(method: str, path: str, body: bytes | dict | None = None, headers
         if not tok:
             raise CloudError(401, {"error": "not_signed_in"}, "not signed in to uk-company cloud: run `ukco login`")
         h["Authorization"] = f"Bearer {tok}"
+        if _ws_id():
+            h["X-Ukco-Workspace"] = str(_ws_id())  # without it the server uses the personal workspace
     req = urllib.request.Request(url, data=data, method=method, headers=h)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as r:
@@ -2063,8 +2077,10 @@ def _open_browser(url: str, no_browser: bool = False) -> bool:
 def _remember_account(me: dict):
     cfg = config()
     plan = me.get("plan") or {}
+    ws = me.get("workspace") or {}
     cfg["cloud_account"] = {"server_url": server_url(), "email": me.get("email"), "plan": plan.get("id"),
-                            "cloud": bool(plan.get("cloud")), "checked_at": _now_iso()}
+                            "cloud": bool(plan.get("cloud")), "workspace_id": ws.get("id"),
+                            "workspace": ws.get("name"), "checked_at": _now_iso()}
     save_config(cfg)
 
 
@@ -2075,21 +2091,26 @@ def _forget_account():
 
 
 def cloud_enabled() -> bool:
-    """Signed in on a plan with cloud storage (from the last check; no network)."""
+    """Signed in, and the workspace in use is on a plan with cloud storage (from the last check; no network)."""
     acc = config().get("cloud_account") or {}
-    return bool(acc.get("cloud")) and acc.get("server_url") == server_url() and bool(load_token())
+    same_ws = _ws_id() is None or acc.get("workspace_id") == _ws_id()
+    return bool(acc.get("cloud")) and acc.get("server_url") == server_url() and same_ws and bool(load_token())
 
 
 def _print_me(me: dict):
-    plan, use = me.get("plan") or {}, me.get("usage") or {}
+    plan, use, ws = me.get("plan") or {}, me.get("usage") or {}, me.get("workspace") or {}
     print(f"Signed in to uk-company cloud as {me.get('email')} ({server_url()}).")
+    if ws:
+        who = "owner" if ws.get("role") == "owner" else f"member; the plan belongs to {ws.get('owner_email')}"
+        print(f"Workspace: {ws.get('name')} (id {ws.get('id')}, {who}). Switch with `ukco cloud use <workspace>`.")
     if plan.get("cloud"):
         print(f"Plan: {plan.get('name')}: {use.get('bytes', 0) / 1048576:.1f} MB of "
               f"{(plan.get('storage_bytes') or 0) / 1048576:.0f} MB, {use.get('companies', 0)} of "
               f"{plan.get('companies')} companies. Knowledge syncs with `ukco cloud sync`.")
     else:
         print(f"Plan: {plan.get('name', 'Free')}: knowledge stays on this computer ({HOME}). "
-              f"Choose Starter or Pro at {server_url()}/pricing to keep it in the cloud.")
+              f"Choose Starter or Pro at {server_url()}/pricing to keep it in the cloud, "
+              f"or run `ukco local` to read it on the website.")
 
 
 def cmd_login(a):
@@ -2190,6 +2211,9 @@ def cmd_whoami(a):
             delete_token()
             _forget_account()
             die("the cloud sign-in was removed or expired; run `ukco login` again")
+        if e.code == "not_a_member":
+            die(f"you are no longer a member of workspace {(cloud_workspace() or {}).get('name')}; "
+                f"run `ukco cloud use personal` or `ukco cloud workspaces`")
         die(str(e))
     _remember_account(me)
     if a.json:
@@ -2220,13 +2244,17 @@ def _sync_files(d: Path) -> dict[str, Path]:
 def _sync_state(d: Path) -> dict:
     try:
         s = json.loads((d / SYNC_STATE).read_text())
-        return s if s.get("server_url") == server_url() else {"server_url": server_url(), "files": {}}
+        # versions are per workspace: state from another server or workspace starts over (sha256 still protects)
+        if s.get("server_url") == server_url() and s.get("workspace") == _ws_id():
+            return s
     except (OSError, ValueError):
-        return {"server_url": server_url(), "files": {}}
+        pass
+    return {"server_url": server_url(), "workspace": _ws_id(), "files": {}}
 
 
 def _save_sync_state(d: Path, s: dict):
     s["synced_at"] = _now_iso()
+    s["workspace"] = _ws_id()
     (d / SYNC_STATE).write_text(json.dumps(s, indent=1))
 
 
@@ -2336,7 +2364,72 @@ def _plan_message(e: CloudError) -> str:
     return f"{e} See {server_url()}/pricing" if e.code in ("plan_required", "company_limit", "storage_limit") else str(e)
 
 
+def _workspace_line(w: dict, current) -> str:
+    mark = "*" if w.get("id") == current else " "
+    role = "owner" if w.get("role") == "owner" else "member"
+    plan = (w.get("plan") or {}).get("name", "?")
+    return f"{mark} {w.get('id'):>5}  {w.get('name')}  ({role}, {plan}, {w.get('members')} of {w.get('seats')} people)"
+
+
+def cmd_cloud_workspaces(a):
+    try:
+        d = cloud_json("GET", "/workspaces", timeout=15)
+    except CloudError as e:
+        if e.code == "not_a_member":
+            # the chosen workspace is gone: list from the personal one
+            cfg = config(); cfg.pop("cloud_workspace", None); save_config(cfg)
+            note("you are no longer a member of the workspace in use; switched back to your own workspace")
+            d = cloud_json("GET", "/workspaces", timeout=15)
+        else:
+            die(str(e))
+    if a.json:
+        print(json.dumps(d, indent=2))
+        return
+    print("Workspaces (* = in use by this computer):")
+    for w in d.get("workspaces") or []:
+        print(_workspace_line(w, d.get("current")))
+    print("Switch with `ukco cloud use <id>` (or `ukco cloud use personal`).")
+
+
+def cmd_cloud_use(a):
+    want = (a.path or "").strip()
+    if not want:
+        die("say which workspace: `ukco cloud use <id | owner email | personal>`; list them with `ukco cloud workspaces`")
+    cfg = config()
+    cfg.pop("cloud_workspace", None)
+    save_config(cfg)  # ask the server as the personal workspace, which always works
+    try:
+        ws = cloud_json("GET", "/workspaces", timeout=15).get("workspaces") or []
+    except CloudError as e:
+        die(str(e))
+    low = want.lower()
+    hit = [w for w in ws if (low in ("personal", "mine", "own") and w.get("personal")) or str(w.get("id")) == want
+           or (w.get("owner_email") or "").lower() == low or (w.get("name") or "").lower() == low]
+    if len(hit) != 1:
+        die(f"no single workspace matches '{want}'. Run `ukco cloud workspaces` and use its id.")
+    w = hit[0]
+    cfg = config()
+    if not w.get("personal"):
+        cfg["cloud_workspace"] = {"server_url": server_url(), "id": w["id"], "name": w.get("name"),
+                                  "owner_email": w.get("owner_email")}
+    save_config(cfg)
+    try:
+        _remember_account(cloud_json("GET", "/me", timeout=15))
+    except CloudError:
+        pass
+    print(f"This computer now uses the workspace {w.get('name')} (id {w['id']}, "
+          f"{'owner' if w.get('role') == 'owner' else 'member'}, {(w.get('plan') or {}).get('name')} plan).")
+    if (w.get("plan") or {}).get("cloud"):
+        print("Run `ukco cloud sync` to pull its companies and push yours.")
+    else:
+        print("Its plan keeps knowledge on each computer only; nothing is synced.")
+
+
 def cmd_cloud(a):
+    if a.action in ("workspaces", "use"):
+        if not load_token():
+            die("not signed in to uk-company cloud: run `ukco login` (or /uk-company:setup)")
+        return cmd_cloud_workspaces(a) if a.action == "workspaces" else cmd_cloud_use(a)
     if a.action == "resolve":
         c = load_company(a.company, required=True)
         d = company_dir(c["_slug"])
@@ -2362,7 +2455,8 @@ def cmd_cloud(a):
                        if (st["files"].get(r) or {}).get("sha256") != _sha_bytes(p.read_bytes())]
             rows.append({"company": slug, "synced_at": st.get("synced_at"), "local_changes": len(changed)})
         out = {"server_url": server_url(), "signed_in": signed, "email": acc.get("email"), "plan": acc.get("plan"),
-               "cloud": cloud_enabled(), "companies": rows}
+               "workspace": (cloud_workspace() or {}).get("name") or acc.get("workspace"),
+               "workspace_id": _ws_id() or acc.get("workspace_id"), "cloud": cloud_enabled(), "companies": rows}
         if a.json:
             print(json.dumps(out, indent=2))
             return
@@ -2373,6 +2467,8 @@ def cmd_cloud(a):
                   f"Choose a cloud plan at {server_url()}/pricing, then run `ukco whoami` to refresh.")
         else:
             print(f"Signed in as {acc.get('email')} ({acc.get('plan')} plan).")
+        if signed and out["workspace"]:
+            print(f"Workspace: {out['workspace']} (id {out['workspace_id']}).")
         for r in rows:
             print(f"  {r['company']}: last sync {_local_ts(r['synced_at']) or 'never'}, {r['local_changes']} local change(s)")
         return
@@ -2419,6 +2515,8 @@ def cmd_cloud(a):
                 _forget_account()
             if a.quiet:
                 return
+            if e.code == "not_a_member":
+                die("you are no longer a member of the workspace in use; run `ukco cloud use personal`")
             die(f"{slug}: {_plan_message(e)}")
     cfg = config()
     if not cfg.get("active") and slugs and (company_dir(slugs[0]) / "profile.json").exists():
@@ -2445,6 +2543,217 @@ def maybe_background_sync():
                          start_new_session=True)
     except Exception:
         pass
+
+
+# ------------------------------------------------------------------ local
+# `ukco local`: a small read-only web server on this computer, so the website can show the knowledge kept in
+# $UKCO_HOME without uploading it (the Free plan's way to read it in the browser). It listens on 127.0.0.1 only,
+# answers only requests that carry its random token, and only to the uk-company website (CORS). The token travels in
+# the URL fragment (#port=...&token=...), which browsers never send to the website's server.
+LOCAL_SITE = DEFAULT_SERVER_URL
+LOCAL_IDLE_SECONDS = 2 * 3600
+LOCAL_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+
+
+def _local_origin_ok(origin: str) -> bool:
+    if origin == LOCAL_SITE:
+        return True
+    if os.environ.get("UKCO_DEV") == "1":
+        return bool(re.fullmatch(r"http://(localhost|127\.0\.0\.1)(:\d{1,5})?", origin))
+    return False
+
+
+def _local_companies() -> list[dict]:
+    out = []
+    for slug in _local_slugs():
+        if not LOCAL_SLUG.fullmatch(slug):
+            continue
+        c = load_company(slug, required=False) or {}
+        files = _sync_files(company_dir(slug))
+        st = [p.stat() for p in files.values()]
+        out.append({"company": slug, "name": c.get("name") or slug, "number": c.get("number"),
+                    "files": len(files), "bytes": sum(x.st_size for x in st),
+                    "updated_at": int(max((x.st_mtime for x in st), default=0))})
+    return out
+
+
+def _local_company_dir(slug: str) -> Path | None:
+    if not LOCAL_SLUG.fullmatch(slug or "") or slug not in _local_slugs():
+        return None
+    base = (HOME / "companies").resolve()
+    d = (base / slug).resolve()
+    return d if d.parent == base and d.is_dir() else None
+
+
+def _local_file(slug: str, rel: str) -> Path | None:
+    """The file for a relative path, or None. Same rules as cloud sync: safe segments only, no dot-dot, at most six
+    levels, no symlinks, and the resolved path must stay inside the company folder."""
+    d = _local_company_dir(slug)
+    parts = (rel or "").split("/")
+    if not d or len(rel) > 300 or len(parts) > 6 or not all(SYNC_SEG.fullmatch(x) and x not in (".", "..") for x in parts):
+        return None
+    if parts[0] in SYNC_SKIP_TOP or parts[0] == SYNC_STATE:
+        return None
+    p = d.joinpath(*parts)
+    try:
+        r = p.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    if p.is_symlink() or not r.is_file() or d not in r.parents or r.stat().st_size > SYNC_MAX_BYTES:
+        return None
+    return r
+
+
+def _local_company_summary(slug: str) -> dict | None:
+    d = _local_company_dir(slug)
+    if not d:
+        return None
+    c = load_company(slug, required=False) or {}
+    profile = {k: c.get(k) for k in ("name", "number", "ard", "incorporation_date", "vat_registered", "paye_registered")}
+    deadlines, problem = [], None
+    if c.get("incorporation_date"):
+        try:
+            deadlines = [e for e in build_events(c, TODAY - dt.timedelta(days=60), TODAY + dt.timedelta(days=180))
+                         if e["category"] != "bookkeeping" or e.get("days_left", 99) <= 7][:30]
+        except Exception as e:  # a half-filled profile must not break the page
+            problem = f"deadlines could not be worked out: {e}"
+    else:
+        problem = "the profile has no incorporation date yet (ask Claude to finish /uk-company:setup)"
+    files = [{"path": r, "size": p.stat().st_size, "updated_at": int(p.stat().st_mtime)}
+             for r, p in _sync_files(d).items()]
+    return {"company": slug, "profile": profile, "deadlines": deadlines, "deadlines_problem": problem,
+            "today": TODAY.isoformat(), "files": files}
+
+
+def cmd_local(a):
+    import hmac
+    import secrets
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    token = secrets.token_urlsafe(32)
+    idle = float(os.environ.get("UKCO_LOCAL_IDLE_SECONDS") or LOCAL_IDLE_SECONDS)
+    last = [time.time()]
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "ukco-local"
+        sys_version = ""
+
+        def log_message(self, fmt, *args):  # quiet: the paths name the user's files
+            pass
+
+        def _cors(self) -> bool:
+            origin = self.headers.get("Origin")
+            if origin is None:
+                return True  # not a browser page (e.g. curl); the token is still required
+            if not _local_origin_ok(origin):
+                return False
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            return True
+
+        def _host_ok(self) -> bool:
+            # refuses DNS-rebinding: a browser that reaches us through another host name sends that name here
+            host = (self.headers.get("Host") or "").lower()
+            return host in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
+
+        def _send(self, status: int, body: dict, cors: bool = True):
+            raw = json.dumps(body).encode()
+            self.send_response(status)
+            if cors:
+                self._cors()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_OPTIONS(self):  # CORS and Private Network Access preflight; carries no token
+            ok = self._host_ok() and _local_origin_ok(self.headers.get("Origin") or "")
+            self.send_response(204 if ok else 403)
+            if ok:
+                self._cors()
+                self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Authorization")
+                self.send_header("Access-Control-Max-Age", "600")
+                if self.headers.get("Access-Control-Request-Private-Network") == "true":
+                    self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def _refuse(self, status: int, code: str):
+            self._send(status, {"error": code})
+
+        def do_GET(self):
+            if not self._host_ok():
+                return self._send(403, {"error": "bad_host"}, cors=False)
+            origin = self.headers.get("Origin")
+            if origin is not None and not _local_origin_ok(origin):
+                return self._send(403, {"error": "origin_not_allowed"}, cors=False)
+            m = re.fullmatch(r"Bearer\s+(\S+)", self.headers.get("Authorization") or "")
+            if not m or not hmac.compare_digest(m.group(1).encode(), token.encode()):
+                return self._refuse(401, "bad_token")
+            last[0] = time.time()
+            u = urllib.parse.urlsplit(self.path)
+            q = urllib.parse.parse_qs(u.query)
+            parts = [urllib.parse.unquote(x) for x in u.path.strip("/").split("/")]
+            try:
+                if parts == ["api", "health"]:
+                    return self._send(200, {"ok": True, "version": VERSION, "home": str(HOME)})
+                if parts == ["api", "companies"]:
+                    return self._send(200, {"companies": _local_companies(), "active": config().get("active")})
+                if len(parts) == 3 and parts[:2] == ["api", "companies"]:
+                    s = _local_company_summary(parts[2])
+                    return self._send(200, s) if s else self._refuse(404, "not_found")
+                if len(parts) == 4 and parts[:2] == ["api", "companies"] and parts[3] == "file":
+                    rel = (q.get("path") or [""])[0]
+                    p = _local_file(parts[2], rel)
+                    if not p:
+                        return self._refuse(404, "not_found")
+                    st = p.stat()
+                    text = p.read_bytes().decode("utf-8", errors="replace")
+                    return self._send(200, {"company": parts[2], "path": rel, "size": st.st_size,
+                                            "updated_at": int(st.st_mtime), "content": text})
+                return self._refuse(404, "not_found")
+            except Exception:
+                return self._refuse(500, "error")
+
+        def _read_only(self):
+            self._send(405, {"error": "read_only"})
+
+        do_POST = do_PUT = do_DELETE = do_PATCH = _read_only
+
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", a.port or 0), Handler)
+    except OSError as e:
+        die(f"could not listen on 127.0.0.1:{a.port}: {e}. Try another --port, or leave it out to pick a free one.")
+    srv.daemon_threads = True
+    port = srv.server_address[1]
+    # UKCO_DEV=1 (website development) opens the page on the server in UKCO_SERVER_URL, e.g. http://localhost:4173
+    site = (os.environ.get("UKCO_LOCAL_SITE") or (server_url() if os.environ.get("UKCO_DEV") == "1" else LOCAL_SITE)).rstrip("/")
+    link = f"{site}/local#port={port}&token={token}"
+
+    def watch_idle():
+        while True:
+            time.sleep(min(30.0, max(0.2, idle / 4)))
+            if time.time() - last[0] > idle:
+                print(f"No requests for {idle / 3600:.1f} hours: stopping.", flush=True)
+                srv.shutdown()
+                return
+
+    threading.Thread(target=watch_idle, daemon=True).start()
+    print(f"Serving the knowledge in {HOME} to this computer's browser only (127.0.0.1:{port}, read-only).")
+    print(f"Open: {link}")
+    print("The page opened in your browser." if _open_browser(link, a.no_browser) else "Open the link above in your browser.")
+    print("Stops after 2 hours without use. Press Ctrl-C to stop now.", flush=True)
+    try:
+        srv.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    finally:
+        srv.server_close()
 
 
 # ------------------------------------------------------------------ hook
@@ -2625,12 +2934,18 @@ def main(argv=None):
     s.set_defaults(fn=cmd_whoami)
 
     s = sp.add_parser("cloud", help="sync company knowledge with uk-company cloud (Starter / Pro plans)")
-    s.add_argument("action", choices=["status", "pull", "push", "sync", "resolve"])
-    s.add_argument("path", nargs="?", help="resolve: the merged file, e.g. knowledge/INDEX.md (none: list conflicts)")
+    s.add_argument("action", choices=["status", "pull", "push", "sync", "resolve", "workspaces", "use"])
+    s.add_argument("path", nargs="?", help="resolve: the merged file, e.g. knowledge/INDEX.md (none: list conflicts); "
+                                           "use: workspace id, owner email or 'personal'")
     s.add_argument("--all", action="store_true", help="every company in the store, not only the active one")
     s.add_argument("--quiet", action="store_true", help="no output, never fail (background use)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_cloud)
+
+    s = sp.add_parser("local", help="show the knowledge on this computer on the website (read-only, 127.0.0.1 only)")
+    s.add_argument("--port", type=int, default=0, help="port to listen on (default: a free one)")
+    s.add_argument("--no-browser", action="store_true", dest="no_browser", help="print the link, do not open it")
+    s.set_defaults(fn=cmd_local)
 
     s = sp.add_parser("hook-session-start", help=argparse.SUPPRESS); s.add_argument("--days", type=int, default=30)
     s.set_defaults(fn=cmd_hook)

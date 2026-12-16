@@ -3,13 +3,13 @@
 A small SvelteKit site where users of the [uk-company Claude Code plugin](../README.md) create an account, buy a
 storage plan with Stripe, connect the plugin from the browser, and browse and search their company knowledge.
 
-| Plan | Price | Cloud storage | Companies |
-|---|---|---|---|
-| Free | £0 | none: the plugin keeps knowledge on the user's computer | – |
-| Starter | £5 a month | 25 MB | 1 |
-| Pro | £15 a month | 500 MB | 10 |
+| Plan | Price | Cloud storage | Companies | People (seats) |
+|---|---|---|---|---|
+| Free | £0 | none: the plugin keeps knowledge on the user's computer | – | 1 |
+| Starter | £5 a month | 25 MB | 1 | 3 |
+| Pro | £15 a month | 500 MB | 10 | 10 |
 
-Limits and price labels are in [`src/lib/plans.js`](src/lib/plans.js). The amount charged comes from the Stripe price
+Limits, seats and price labels are in [`src/lib/plans.js`](src/lib/plans.js), the single source of truth. The amount charged comes from the Stripe price
 IDs in the environment.
 
 The design follows [GOV.UK Design System](https://design-system.service.gov.uk/) patterns (type scale, buttons,
@@ -23,8 +23,19 @@ page says it is not a government service.
 - **Plugin sign-in:** a device flow. `ukco login` calls `POST /api/v1/auth/device/start`, opens
   `/device?code=XXXX-XXXX` in the browser, and polls `POST /api/v1/auth/device/token` until the signed-in user
   approves. The plugin gets a revocable token (listed on `/account`).
-- **Storage API** (Bearer token):
-  - `GET /api/v1/me`: plan, limits, usage
+- **Workspaces** (`src/lib/server/workspace.js`): every user owns one personal workspace (created at sign-up, and for
+  older accounts by the start-up migration in `db.js`, which also moves files from users to workspaces). Cloud files
+  belong to a workspace; its plan is the owner's plan. Roles: `owner` (billing, invites, members, deleting the cloud
+  copy) and `member` (read and push). `/workspace` lists members and pending invites; invites are single-use links
+  (`/invite/<token>`, 7 days) and the seat limit is checked when an invite is created (pending invites count) and
+  accepted. After a downgrade members stay, new invites are refused and knowledge stays readable. The workspace shown on
+  the website is in the `ukco_ws` cookie (checked against membership on every request; anything else falls back to the
+  personal workspace).
+- **Storage API** (Bearer token). Each request acts on the workspace in the `X-Ukco-Workspace: <id>` header (the
+  user must be a member, else `403 not_a_member`), or on the user's personal workspace without it, which is what
+  plugins before 0.9.0 do:
+  - `GET /api/v1/me`: workspace, plan (the workspace's), limits, usage
+  - `GET /api/v1/workspaces`: the workspaces the user belongs to
   - `GET /api/v1/companies`, `GET /api/v1/companies/:company/files`
   - `GET | PUT | DELETE /api/v1/companies/:company/files/:path`. `PUT` takes the raw file and
     `X-Base-Version: <version last seen>` (0 for a new file). A mismatch is `409 conflict`, so a newer cloud copy
@@ -32,7 +43,12 @@ page says it is not a government service.
 - **Billing:** Stripe Checkout (subscription mode) and the Stripe customer portal. `POST /api/stripe/webhook` keeps
   the plan in step with the subscription (`checkout.session.completed`, `customer.subscription.*`).
 - **Knowledge browser:** `/knowledge` (companies and search), `/knowledge/:company`, `/knowledge/:company/:path`
-  (Markdown rendered with raw HTML escaped, CSV as a table, JSON pretty-printed), `/download/...`.
+  (Markdown rendered with raw HTML escaped, CSV as a table, JSON pretty-printed), `/download/...`. The renderer
+  (`src/lib/markdown.js`, `src/lib/viewer.js`, `FileView.svelte`, `FileTable.svelte`) is shared with `/local`.
+- **Knowledge on this computer:** `/local` (no sign-in) reads `#port=…&token=…` from the fragment, keeps it in
+  `sessionStorage` and fetches from `ukco local` on `http://127.0.0.1:<port>` in the browser. Nothing goes through this
+  server. For development run the bridge with `UKCO_DEV=1 UKCO_SERVER_URL=http://localhost:4173` so it accepts the
+  `http://localhost` origin and opens the local site.
 - **Bot check:** [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) on `/sign-in` and
   `/create-account`. The widget (`src/lib/Turnstile.svelte`) loads Cloudflare's script only on those pages and adds
   `cf-turnstile-response` to the form; the form action checks it with Siteverify (`src/lib/server/turnstile.js`),
@@ -51,6 +67,7 @@ page says it is not a government service.
 npm install
 npm run dev                  # http://localhost:5173 (payments disabled without Stripe keys)
 npm run build && npm test    # builds, then runs tests/e2e-plugin.sh against the build and the plugin's ukco.py
+                             # (migration, sync, workspaces, `cloud use`, and tests/local-bridge.py for `ukco local`)
 ```
 
 Point the plugin at a local server with `UKCO_SERVER_URL=http://localhost:5173 python3 ../scripts/ukco.py login`.
