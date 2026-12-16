@@ -1,7 +1,6 @@
 #!/bin/bash
 # Hourly mail-watch: reads company-related email (Gmail connector, read-only) and updates the compact
-# knowledge store through ukco.py (on the ukco service when signed in and the company is authorised -
-# the sign-in is read from the login Keychain, which a launchd user agent can access - else in $UKCO_HOME). Invoked by launchd (macOS) / cron (Linux) - see scripts/schedule-mailwatch.sh.
+# knowledge store in $UKCO_HOME through ukco.py. Invoked by launchd (macOS) / cron (Linux) - see scripts/schedule-mailwatch.sh.
 # It never sends email: the allowed tool list below has no send/reply/forward/draft and no web access.
 set -u
 
