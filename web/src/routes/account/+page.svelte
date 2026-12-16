@@ -29,7 +29,7 @@
 <h2 class="m">Plan</h2>
 <dl class="summary-list">
 	<div><dt>Plan</dt><dd>{data.plan.name} ({data.plan.price}{data.plan.period ? ' ' + data.plan.period : ''})</dd><dd class="actions"><a href="/pricing">Change<span class="visually-hidden"> plan</span></a></dd></div>
-	{#if data.status}<div><dt>Subscription</dt><dd>{data.status}{data.periodEnd ? `, renews or ends on ${date(data.periodEnd)}` : ''}</dd><dd class="actions"></dd></div>{/if}
+	{#if data.status}<div><dt>Subscription</dt><dd>{#if data.status === 'canceled'}Ended{:else if data.cancelAt}Cancelled: ends on {date(data.cancelAt)}{:else}{data.status}{data.periodEnd ? `, renews on ${date(data.periodEnd)}` : ''}{/if}</dd><dd class="actions"></dd></div>{/if}
 	<div><dt>Cloud storage</dt><dd>{data.plan.cloud ? `${formatBytes(data.usage.bytes)} of ${formatBytes(data.plan.storageBytes)}` : 'Not included: knowledge stays on your computer'}</dd><dd class="actions"></dd></div>
 	<div><dt>Companies in the cloud</dt><dd>{data.usage.companies.length}{data.plan.cloud ? ` of ${data.plan.companies}` : ''}</dd><dd class="actions"></dd></div>
 </dl>

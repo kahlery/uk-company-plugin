@@ -23,7 +23,7 @@ export async function checkout(user, planId, url) {
 		success_url: `${origin(url)}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
 		cancel_url: `${origin(url)}/pricing`
 	});
-	redirect(303, /** @type {string} */ (session.url));
+	redirect(303, /** @type {string} */ (session.url), { external: ['https://checkout.stripe.com'] });
 }
 
 /** @param {any} user @param {URL} url */
@@ -33,5 +33,5 @@ export async function portal(user, url) {
 	// A Stripe account shared with other products keeps its own default portal; this site names its own.
 	const configuration = process.env.STRIPE_PORTAL_CONFIGURATION || undefined;
 	const s = await stripe().billingPortal.sessions.create({ customer: user.stripe_customer_id, return_url: `${origin(url)}/account`, configuration });
-	redirect(303, s.url);
+	redirect(303, s.url, { external: ['https://billing.stripe.com'] });
 }

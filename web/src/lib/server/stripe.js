@@ -43,9 +43,11 @@ export function applySubscription(sub) {
 	const item = sub.items?.data?.[0];
 	const plan = ACTIVE.has(sub.status) ? planForPrice(item?.price?.id) : 'free';
 	const periodEnd = /** @type {any} */ (item)?.current_period_end ?? /** @type {any} */ (sub).current_period_end ?? null;
+	// A cancellation in the portal is recorded as cancel_at (newer API versions) or cancel_at_period_end (older ones).
+	const cancelAt = sub.status === 'canceled' ? null : (sub.cancel_at ?? (sub.cancel_at_period_end ? periodEnd : null));
 	getDb()
-		.prepare('UPDATE users SET plan = ?, stripe_subscription_id = ?, subscription_status = ?, current_period_end = ? WHERE stripe_customer_id = ?')
-		.run(plan, sub.id, sub.status, periodEnd, customer);
+		.prepare('UPDATE users SET plan = ?, stripe_subscription_id = ?, subscription_status = ?, current_period_end = ?, cancel_at = ? WHERE stripe_customer_id = ?')
+		.run(plan, sub.id, sub.status, periodEnd, cancelAt, customer);
 }
 
 /** Stripe retries deliveries: skip events already handled. @param {string} id */
