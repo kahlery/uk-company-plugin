@@ -237,7 +237,7 @@ a:focus-visible { border-radius: var(--md-sys-shape-corner-extra-small); text-de
 .rail-label { text-align: center; }
 
 .app-body { margin-left: var(--rail-width); min-height: 100vh; display: flex; flex-direction: column; }
-.top-bar, main, .site-footer > * { width: 100%; max-width: calc(var(--content-max) + 64px); padding-left: 32px; padding-right: 32px; }
+.top-bar, main, .site-footer > * { width: 100%; max-width: calc(var(--content-max) + 64px); padding-left: 32px; padding-right: 32px; margin-left: auto; margin-right: auto; }
 .top-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding-top: 16px; padding-bottom: 8px; }
 .brand-mark { display: none; width: 32px; height: 32px; }
 .brand-name { font: var(--md-sys-typescale-title-medium); letter-spacing: 0.15px; color: var(--md-sys-color-on-surface); }
