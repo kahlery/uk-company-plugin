@@ -1090,7 +1090,15 @@ def cmd_config(a):
     cfg = config()
     for kv in a.set or []:
         k, _, v = kv.partition("=")
-        cfg[k.strip()] = v.strip()
+        k, v = k.strip(), v.strip()
+        if k == "notify_email":
+            # One address or several separated by commas; every one gets each email.
+            addrs = [x.strip() for x in re.split(r"[,;\s]+", v) if x.strip()]
+            bad = [x for x in addrs if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", x)]
+            if bad:
+                sys.exit(f"ukco: not an email address: {', '.join(bad)}")
+            v = ", ".join(dict.fromkeys(addrs))
+        cfg[k] = v
     if a.set:
         save_config(cfg)
     print(json.dumps(cfg, indent=2))
@@ -1523,7 +1531,7 @@ def recent_update_note(days=7) -> str:
 # ========================================================= local store helpers
 # Company knowledge lives in the user's own store ($UKCO_HOME, one folder per company). On a Starter or Pro plan it
 # is also synced with uk-company cloud (see "cloud" below); on Free, or signed out, it stays local only.
-VERSION = "0.8.1"
+VERSION = "0.8.2"
 
 
 class LocalFallback(Exception):

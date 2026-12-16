@@ -181,6 +181,8 @@ Run `/uk-company:automations` to turn it on, either on your computer or as a Cla
 
 ```bash
 python3 scripts/ukco.py config --set notify_email=you@example.com reminder_calendar="My Company Ltd"
+# several people: separate the addresses with commas
+python3 scripts/ukco.py config --set notify_email="you@example.com, accountant@example.com"
 bash scripts/schedule-reminders.sh install 8      # every day 08:00
 bash scripts/schedule-reminders.sh run-now        # test once
 ```
