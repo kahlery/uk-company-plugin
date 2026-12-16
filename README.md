@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" alt="uk-company logo" width="128" height="128"></p>
+
 # uk-company: a Claude Code plugin for UK limited companies
 
 A "virtual accountant" plugin for UK limited companies. It covers bookkeeping, annual accounts, corporation tax, VAT, payroll, dividends, director tax and Companies House filings. It also tracks every deadline and adds them to Apple, Google or Outlook calendars.
