@@ -1156,7 +1156,7 @@ TAGS = {  # tone -> (tag background, tag text)
 }
 BANNER = {  # tone -> (card background, label colour, text colour)
     "red": ("#ffdad6", "#ba1a1a", "#410002"), "amber": ("#fff0c7", "#7a5900", "#261a00"),
-    "green": ("#d7f5e4", "#006c49", "#002113"), "blue": ("#e7f2ff", "#354656", "#1b1c1d"),
+    "green": ("#d7f5e4", "#006c49", "#002113"), "blue": ("#dde3ec", "#354656", "#1b1c1d"),
     "teal": ("#e7f2ff", "#354656", "#1b1c1d"), "grey": ("#f5f3f4", "#43474c", "#1b1c1d"),
 }
 INK, MUTED, RULE, LINK, BRAND = "#1b1c1d", "#43474c", "#c4c7cc", "#354656", "#354656"
