@@ -86,6 +86,9 @@ if [ -n "$NEW_ALERTS" ]; then
   notify "$n new alert(s): $first - run: ukco mailwatch alerts"
 fi
 
+# On a Starter / Pro plan, share what this run wrote with the other computers and Claude sessions (no-op otherwise).
+python3 "$PLUGIN_DIR/scripts/ukco.py" cloud sync --all --quiet >/dev/null 2>&1 || true
+
 if [ $rc -ne 0 ] || grep -q "UKCO_FAILED" "$LOG"; then
   reason="$(grep -o 'UKCO_FAILED.*' "$LOG" | head -1 | cut -c1-120)"
   # notify on failure at most once every 12 hours to avoid hourly spam

@@ -1,0 +1,60 @@
+// The three plans. Change the limits and price labels here; the amount actually charged comes from the
+// Stripe price ID in the environment variable named by `stripePriceEnv`.
+
+const MB = 1024 * 1024;
+
+/** @typedef {{ id: string, name: string, price: string, period: string, summary: string, cloud: boolean,
+ *   companies: number, storageBytes: number, stripePriceEnv: string | null, features: string[] }} Plan */
+
+/** @type {Plan[]} */
+export const PLANS = [
+	{
+		id: 'free',
+		name: 'Free',
+		price: '£0',
+		period: '',
+		summary: 'Use the plugin on your own computer. Knowledge stays in ~/.ukco and is never uploaded.',
+		cloud: false,
+		companies: 0,
+		storageBytes: 0,
+		stripePriceEnv: null,
+		features: ['Every plugin skill and calculator', 'Local knowledge only (~/.ukco)', 'No cloud storage']
+	},
+	{
+		id: 'starter',
+		name: 'Starter',
+		price: '£5',
+		period: 'a month',
+		summary: 'One company’s knowledge in the cloud, shared by every Claude session you sign in.',
+		cloud: true,
+		companies: 1,
+		storageBytes: 25 * MB,
+		stripePriceEnv: 'STRIPE_PRICE_STARTER',
+		features: ['1 company', '25 MB of cloud knowledge', 'Sync from any computer or Claude cloud session', 'Browse knowledge on the website']
+	},
+	{
+		id: 'pro',
+		name: 'Pro',
+		price: '£15',
+		period: 'a month',
+		summary: 'Several companies in one shared brain, for directors and accountants with more than one company.',
+		cloud: true,
+		companies: 10,
+		storageBytes: 500 * MB,
+		stripePriceEnv: 'STRIPE_PRICE_PRO',
+		features: ['Up to 10 companies', '500 MB of cloud knowledge', 'Sync from any computer or Claude cloud session', 'Browse and search knowledge on the website']
+	}
+];
+
+/** @param {string | null | undefined} id */
+export function planById(id) {
+	return PLANS.find((p) => p.id === id) ?? PLANS[0];
+}
+
+/** @param {number} bytes */
+export function formatBytes(bytes) {
+	if (bytes < 1024) return `${bytes} bytes`;
+	if (bytes < MB) return `${(bytes / 1024).toFixed(1)} KB`;
+	const mb = bytes / MB;
+	return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+}

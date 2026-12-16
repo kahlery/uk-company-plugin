@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="uk-company logo">
+  <title>uk-company</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f3a68"/>
+      <stop offset="1" stop-color="#12223f"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- ledger page -->
+  <path d="M70 52h84l34 34v114a8 8 0 0 1-8 8H70a8 8 0 0 1-8-8V60a8 8 0 0 1 8-8z" fill="#f4f1ea"/>
+  <path d="M154 52v26a8 8 0 0 0 8 8h26z" fill="#d9d2c3"/>
+  <!-- ledger lines -->
+  <rect x="80" y="96" width="64" height="8" rx="4" fill="#9fb0c8"/>
+  <rect x="80" y="116" width="88" height="8" rx="4" fill="#9fb0c8"/>
+  <rect x="80" y="136" width="52" height="8" rx="4" fill="#9fb0c8"/>
+  <!-- check -->
+  <path d="M84 170l14 14 28-30" fill="none" stroke="#1f3a68" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- calendar badge -->
+  <g transform="translate(150 142)">
+    <rect x="0" y="0" width="68" height="64" rx="12" fill="#f2a93b" stroke="#12223f" stroke-width="6"/>
+    <rect x="3" y="3" width="62" height="16" rx="8" fill="#d9822b"/>
+    <rect x="14" y="-8" width="8" height="18" rx="4" fill="#12223f"/>
+    <rect x="46" y="-8" width="8" height="18" rx="4" fill="#12223f"/>
+    <circle cx="20" cy="34" r="5" fill="#12223f"/>
+    <circle cx="34" cy="34" r="5" fill="#12223f"/>
+    <circle cx="48" cy="34" r="5" fill="#12223f"/>
+    <circle cx="20" cy="49" r="5" fill="#12223f"/>
+    <circle cx="34" cy="49" r="5" fill="#fff"/>
+  </g>
+</svg>

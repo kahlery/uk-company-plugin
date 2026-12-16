@@ -46,6 +46,9 @@ echo "== exit $rc $(date) ==" >>"$LOG"
 # keep the last 26 logs (~6 months)
 ls -1t "$LOG_DIR"/*.log 2>/dev/null | tail -n +27 | while read -r f; do rm -f "$f"; done
 
+# On a Starter / Pro plan, share what this run wrote with the other computers and Claude sessions (no-op otherwise).
+python3 "$PLUGIN_DIR/scripts/ukco.py" cloud sync --all --quiet >/dev/null 2>&1 || true
+
 if [ $rc -ne 0 ] || grep -q "UKCO_FAILED" "$LOG"; then
   notify "Weekly update failed or incomplete - see $LOG"
   exit 1

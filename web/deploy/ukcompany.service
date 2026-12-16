@@ -1,0 +1,18 @@
+[Unit]
+Description=uk-company cloud knowledge (ukcompany.vafaill.co.uk)
+After=network.target
+
+[Service]
+Type=simple
+User=ukcompany
+WorkingDirectory=/opt/ukcompany/web
+EnvironmentFile=/etc/ukcompany.env
+ExecStart=/usr/bin/node build
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ukcompany
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
