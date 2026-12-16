@@ -1,5 +1,6 @@
 <script>
 	import '#lib/app.css';
+	import Icon from '#lib/Icon.svelte';
 	import { page } from '$app/state';
 
 	let { data, children } = $props();
@@ -7,33 +8,35 @@
 </script>
 
 <a href="#main-content" class="skip-link">Skip to main content</a>
-<header class="site-header">
-	<div class="width-container">
-		<a href="/" class="brand"><img src="/logo.svg" alt="" />uk-company <small>cloud knowledge</small></a>
-		<nav aria-label="Menu">
-			<ul class="site-nav">
-				<li><a href="/pricing" aria-current={current('/pricing')}>Plans</a></li>
-				{#if data.user}
-					<li><a href="/knowledge" aria-current={current('/knowledge')}>Knowledge</a></li>
-					<li><a href="/account" aria-current={current('/account')}>Account</a></li>
-					<li>
-						<form method="POST" action="/sign-out"><button>Sign out</button></form>
-					</li>
-				{:else}
-					<li><a href="/sign-in" aria-current={current('/sign-in')}>Sign in</a></li>
-				{/if}
-			</ul>
-		</nav>
-	</div>
-</header>
-<div class="width-container">
-	<div class="phase-banner"><strong class="tag">Beta</strong>This is a new service. It is not a government service.</div>
+<nav class="nav-rail" aria-label="Menu">
+	<a href="/" class="rail-logo"><img src="/logo.svg" alt="" width="40" height="40" /><span class="visually-hidden">uk-company home</span></a>
+	<ul class="rail-items">
+		<li><a href="/" class="rail-item" aria-current={current('/')}><span class="rail-indicator"><Icon name="home" filled={!!current('/')} /></span><span class="rail-label">Home</span></a></li>
+		<li><a href="/pricing" class="rail-item" aria-current={current('/pricing')}><span class="rail-indicator"><Icon name="sell" filled={!!current('/pricing')} /></span><span class="rail-label">Plans</span></a></li>
+		{#if data.user}
+			<li><a href="/knowledge" class="rail-item" aria-current={current('/knowledge')}><span class="rail-indicator"><Icon name="menu_book" filled={!!current('/knowledge')} /></span><span class="rail-label">Knowledge</span></a></li>
+			<li><a href="/account" class="rail-item" aria-current={current('/account')}><span class="rail-indicator"><Icon name="account_circle" filled={!!current('/account')} /></span><span class="rail-label">Account</span></a></li>
+		{/if}
+	</ul>
+	<ul class="rail-items rail-end">
+		{#if data.user}
+			<li>
+				<form method="POST" action="/sign-out"><button class="rail-item"><span class="rail-indicator"><Icon name="logout" /></span><span class="rail-label">Sign out</span></button></form>
+			</li>
+		{:else}
+			<li><a href="/sign-in" class="rail-item" aria-current={current('/sign-in')}><span class="rail-indicator"><Icon name="login" /></span><span class="rail-label">Sign in</span></a></li>
+		{/if}
+	</ul>
+</nav>
+<div class="app-body">
+	<header class="top-bar">
+		<img class="brand-mark" src="/logo.svg" alt="" width="32" height="32" />
+		<span class="brand-name">uk-company <small>cloud knowledge</small> <strong class="tag">Beta</strong></span>
+	</header>
 	<main id="main-content">
 		{@render children()}
 	</main>
-</div>
-<footer class="site-footer">
-	<div class="width-container">
+	<footer class="site-footer">
 		<ul>
 			<li><a href="/pricing">Plans</a></li>
 			<li><a href="/terms">Terms</a></li>
@@ -43,5 +46,5 @@
 		</ul>
 		<p>Run by VAFAILL LTD. uk-company is an independent tool and is not part of, or endorsed by, GOV.UK, HMRC or Companies House.</p>
 		<p class="small">VAFAILL LTD is a company registered in England and Wales, company number 15031213. Registered office: Office 403, Screenworks, 22 Highbury Grove, London N5 2ER, United Kingdom.</p>
-	</div>
-</footer>
+	</footer>
+</div>

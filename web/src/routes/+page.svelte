@@ -1,4 +1,5 @@
 <script>
+	import Icon from '#lib/Icon.svelte';
 	let { data } = $props();
 </script>
 
@@ -12,9 +13,9 @@
 			official letters. With a cloud plan, that knowledge is shared by every computer and Claude cloud session you sign in.
 		</p>
 		{#if data.user}
-			<a class="button start" href="/knowledge">Browse your knowledge <span aria-hidden="true">→</span></a>
+			<a class="button start" href="/knowledge">Browse your knowledge <Icon name="arrow_forward" /></a>
 		{:else}
-			<a class="button start" href="/create-account">Start now <span aria-hidden="true">→</span></a>
+			<a class="button start" href="/create-account">Start now <Icon name="arrow_forward" /></a>
 			<p class="small">Already have an account? <a href="/sign-in">Sign in</a>.</p>
 		{/if}
 	</div>
