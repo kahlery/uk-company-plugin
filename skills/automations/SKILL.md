@@ -49,6 +49,8 @@ bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-reminders.sh run-now        # test o
 
 ### B. Claude Code cloud scheduled tasks (no computer needed)
 
+**Company store.** A cloud container is temporary, so the jobs need a persistent private place for the user's companies (one folder per company): either the ukco service sign-in, or a persistent folder such as a Claude project's shared files folder (`/mnt/project-files/ukco`). Create the companies there first: `UKCO_HOME=<store> $UKCO init --name ... --number ... --incorporation-date ...` for each company (or `/uk-company:setup` with that `UKCO_HOME`), and `UKCO_HOME=<store> $UKCO config --set notify_email=... reminder_calendar=... language=en`. Never put company data in the plugin repo.
+
 Create two scheduled tasks with whatever scheduling tool this session offers (for example a `create_trigger` / scheduled-task tool, or the `/schedule` command in Claude Code). Each run must start a **fresh session**, must have the Gmail (and, if used, Google Calendar) connector, and its environment must have this plugin installed (enable `uk-company@uk-company-marketplace`, or check out the plugin repo). The weekly task's environment must also allow `www.gov.uk`, `www.legislation.gov.uk`, `companieshouse.blog.gov.uk` and `assets.publishing.service.gov.uk`; if the tool can propose environment changes, propose exactly those hosts.
 
 Use a time-zone-aware schedule, e.g. `CRON_TZ=Europe/London 0 8 * * *` and `CRON_TZ=Europe/London 0 8 * * 1`. Fill in the placeholders:
@@ -57,7 +59,7 @@ Use a time-zone-aware schedule, e.g. `CRON_TZ=Europe/London 0 8 * * *` and `CRON
 
 ```
 Run the uk-company plugin's daily deadline reminder job: read skills/reminders/SKILL.md from the uk-company plugin and follow it exactly.
-Settings: company "<Company name>" (<company number>); notify_email <address>; reminder_calendar "<calendar name or id>"; reminder_days 30,14,7,3,1,0; language en; time zone <IANA zone>.
+Settings: company store UKCO_HOME=<store> (every company in it); notify_email <address>; reminder_calendar "<calendar name or id>" (optional); reminder_days 30,14,7,3,1,0; language en; time zone <IANA zone>.
 Run unattended, never ask questions, send at most one email, never include tax references, codes or bank details.
 ```
 
@@ -65,7 +67,7 @@ Run unattended, never ask questions, send at most one email, never include tax r
 
 ```
 Run the uk-company plugin's weekly update in cloud digest mode: read skills/weekly-update/SKILL.md from the uk-company plugin and follow its "Cloud digest mode" section.
-Company: "<Company name>" (<company number>), year end <date>, VAT registered <yes/no>, payroll <yes/no>, directors resident in <countries>.
+Company store: UKCO_HOME=<store>. Do the per-company step (5b) for every company in it.
 Email the digest to <address> in English. Run unattended and never ask questions. Change no files.
 ```
 
