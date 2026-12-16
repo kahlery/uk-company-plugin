@@ -486,14 +486,22 @@ table.table {
 
 /* ---------- footer ---------- */
 footer.site-footer {
-	margin-top: auto; padding: 32px 0 40px; background: var(--md-sys-color-surface);
+	margin-top: auto; padding: 48px 0 40px; background: var(--md-sys-color-surface);
 	border-top: 1px solid var(--md-sys-color-outline-variant);
 	font: var(--md-sys-typescale-body-medium); letter-spacing: 0.25px; color: var(--md-sys-color-on-surface-variant);
+	text-align: center;
 }
-footer.site-footer a { color: var(--md-sys-color-on-surface); }
-footer.site-footer ul { list-style: none; margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 8px 24px; font: var(--md-sys-typescale-label-large); letter-spacing: 0.1px; }
-footer.site-footer p { margin-bottom: 8px; }
+footer.site-footer a { color: var(--md-sys-color-on-surface); text-decoration: none; }
+footer.site-footer a:hover { color: var(--md-sys-color-primary); text-decoration: underline; }
+.footer-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); justify-content: center; gap: 24px 48px; }
+.footer-heading { margin: 0 0 12px; font: var(--md-sys-typescale-title-small); letter-spacing: 0.1px; color: var(--md-sys-color-on-surface); }
+.footer-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font: var(--md-sys-typescale-body-medium); }
+.footer-rule { width: 100%; max-width: 720px; margin: 32px auto; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.footer-meta { max-width: 720px; margin: 0 auto; display: grid; justify-items: center; gap: 8px; }
+.footer-meta img { margin-bottom: 4px; border-radius: var(--md-sys-shape-corner-small); }
+.footer-meta p { margin: 0; }
 footer.site-footer .small { font: var(--md-sys-typescale-body-small); letter-spacing: 0.4px; }
+@media (max-width: 599px) { .footer-nav { grid-template-columns: 1fr; } }
 
 .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; white-space: nowrap !important; border: 0 !important; }
 

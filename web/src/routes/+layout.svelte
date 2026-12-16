@@ -37,14 +37,38 @@
 		{@render children()}
 	</main>
 	<footer class="site-footer">
-		<ul>
-			<li><a href="/pricing">Plans</a></li>
-			<li><a href="/terms">Terms</a></li>
-			<li><a href="/privacy">Privacy</a></li>
-			<li><a href="mailto:berkay.aslan@vafaill.co.uk">Contact</a></li>
-			<li><a href="https://github.com/kahlery/uk-company-plugin">Plugin source</a></li>
-		</ul>
-		<p>Run by VAFAILL LTD. uk-company is an independent tool and is not part of, or endorsed by, GOV.UK, HMRC or Companies House.</p>
-		<p class="small">VAFAILL LTD is a company registered in England and Wales, company number 15031213. Registered office: Office 403, Screenworks, 22 Highbury Grove, London N5 2ER, United Kingdom.</p>
+		<div class="footer-inner">
+			<nav class="footer-nav" aria-label="Footer">
+				<div>
+					<h2 class="footer-heading">Product</h2>
+					<ul>
+						<li><a href="/pricing">Plans</a></li>
+						<li><a href="https://github.com/kahlery/uk-company-plugin#installation">Install the plugin</a></li>
+						<li><a href="https://github.com/kahlery/uk-company-plugin">Plugin source</a></li>
+					</ul>
+				</div>
+				<div>
+					<h2 class="footer-heading">Legal</h2>
+					<ul>
+						<li><a href="/terms">Terms</a></li>
+						<li><a href="/privacy">Privacy</a></li>
+					</ul>
+				</div>
+				<div>
+					<h2 class="footer-heading">Company</h2>
+					<ul>
+						<li><a href="mailto:berkay.aslan@vafaill.co.uk">Contact</a></li>
+						<li><a href="https://vafaill.co.uk">VAFAILL LTD</a></li>
+					</ul>
+				</div>
+			</nav>
+			<hr class="footer-rule" />
+			<div class="footer-meta">
+				<img src="/logo.svg" alt="" width="32" height="32" />
+				<p>Run by VAFAILL LTD. uk-company is an independent tool and is not part of, or endorsed by, GOV.UK, HMRC or Companies House.</p>
+				<p class="small">VAFAILL LTD is a company registered in England and Wales, company number 15031213. Registered office: Office 403, Screenworks, 22 Highbury Grove, London N5 2ER, United Kingdom.</p>
+				<p class="small">© {new Date().getFullYear()} VAFAILL LTD</p>
+			</div>
+		</div>
 	</footer>
 </div>
