@@ -30,6 +30,7 @@
 				{#if errors.password}<span class="error-message">Error: {errors.password}</span>{/if}
 				<input class="input" id="password" name="password" type="password" autocomplete="new-password" />
 			</div>
+			<p>By creating an account you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy notice</a>.</p>
 			<button class="button">Create account</button>
 		</form>
 		<p>Already have an account? <a href="/sign-in?next={encodeURIComponent(data.next)}">Sign in</a>.</p>

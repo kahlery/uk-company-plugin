@@ -33,6 +33,8 @@
 	{/each}
 </div>
 
+<p class="small">Plans renew every month until you cancel. If you are a consumer, you have 14 days to cancel and get a refund for the unused part. See the <a href="/terms#cancelling">Terms</a> for cancelling, refunds and your 14-day right to cancel.</p>
+
 <table class="table">
 	<caption>Limits</caption>
 	<thead><tr><th scope="col">Plan</th><th scope="col">Cloud storage</th><th scope="col">Companies in the cloud</th><th scope="col">Price</th></tr></thead>
