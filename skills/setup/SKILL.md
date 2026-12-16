@@ -87,7 +87,7 @@ Never ask the user to paste passwords, tokens or the authentication code into th
    - Check that an email-sending tool is connected, for example `mcp__claude_ai_Gmail__send_message`. If it is not, tell the user to connect Gmail (or Outlook) in their claude.ai connector settings before continuing. Without it, the weekly job cannot send alerts.
    - Store the settings (ask which address to notify; default to the user's own mailbox):
      ```bash
-     $UKCO config --set notify_email=<address> language=tr plugin_source_dir=<absolute path of the plugin source>
+     $UKCO config --set notify_email=<address> language=en plugin_source_dir=<absolute path of the plugin source>
      ```
    - Install the weekly job. On macOS this uses launchd; on Linux, cron. The default is Monday 08:00.
      ```bash
@@ -95,6 +95,8 @@ Never ask the user to paste passwords, tokens or the authentication code into th
      ```
      Every week the job runs `claude -p` with the `weekly-update` skill. It scans GOV.UK, HMRC and Companies House for new rates and rules, updates `rates.json` and the guidance from official sources only, refreshes the installed plugin, and emails a digest when something changed or a deadline is close.
    - Offer to run it once now: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-weekly.sh run-now`. It takes a few minutes.
+   - **Daily deadline reminder emails.** Install them too (30, 14, 7, 3 and 1 day before each deadline, and on the day): `bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-reminders.sh install 8`.
+   - If the user has no computer that stays on, or is in a Claude Code cloud session, use the `automations` skill instead: it sets up both jobs as Claude Code cloud scheduled tasks.
 
 10. **Hourly mail-watch (optional, recommended).** Offer to install it. Every hour it searches Gmail **read-only** for HMRC, Companies House, GOV.UK One Login, bank / accountant / payroll / pension mail and the company's name and numbers, then keeps a compact knowledge store (INDEX + topic files, stored on the ukco service once the company is authorised, cached in `~/.ukco/companies/<slug>/knowledge/`) and raises desktop alerts for urgent items (penalties, strike-off, enquiries, deadlines ≤ 7 days, suspected phishing). It never sends email; its findings go into the weekly digest. Cost: 24 short headless runs a day on Haiku (most runs find nothing new and stop early).
    ```bash
