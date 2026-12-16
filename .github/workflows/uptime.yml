@@ -1,0 +1,62 @@
+# Checks https://ukcompany.vafaill.co.uk every 10 minutes. When it is down twice in a row, it opens one
+# issue labelled "outage" (GitHub then emails the repo owner); when it is back, it comments and closes it.
+# GitHub runs scheduled jobs on a best-effort basis (delays of a few minutes are normal), and pauses them
+# after 60 days without commits to the repository: re-enable under Actions if that happens.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check health
+        id: health
+        run: |
+          url=https://ukcompany.vafaill.co.uk/api/v1/health
+          ok=false
+          for attempt in 1 2; do
+            body=$(curl -sS --max-time 15 "$url" || true)
+            if echo "$body" | grep -q '"ok":true'; then ok=true; break; fi
+            echo "attempt $attempt failed: ${body:0:200}"
+            sleep 30
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "detail=${body:0:200}" >> "$GITHUB_OUTPUT"
+
+      - name: Open or close the outage issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OK: ${{ steps.health.outputs.ok }}
+          DETAIL: ${{ steps.health.outputs.detail }}
+        run: |
+          gh label create outage --color B60205 --description "Site health check failing" 2>/dev/null || true
+          open=$(gh issue list --label outage --state open --json number --jq '.[0].number')
+          now=$(date -u +"%Y-%m-%d %H:%M UTC")
+          if [ "$OK" = "true" ]; then
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --body "Back up at $now."
+              gh issue close "$open"
+            fi
+          elif [ -z "$open" ]; then
+            gh issue create --label outage --assignee "${{ github.repository_owner }}" \
+              --title "ukcompany.vafaill.co.uk is down" \
+              --body "The health check at https://ukcompany.vafaill.co.uk/api/v1/health failed twice, 30 seconds apart, at $now.
+
+          Response: \`${DETAIL:-no response}\`
+
+          On the server: \`systemctl status ukcompany\`, \`journalctl -u ukcompany -n 50\`, \`systemctl status caddy\`.
+          This issue closes itself when the site answers again."
+          fi
