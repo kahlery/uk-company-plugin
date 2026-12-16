@@ -8,11 +8,15 @@
 
 <h1 class="l">Company knowledge</h1>
 
-{#if !data.cloud && !data.companies.length}
+{#if !data.cloud}
 	<div class="notification"><div class="title">Important</div><div class="content">
-		<p>You are on the Free plan, so your knowledge stays on your computer in <code>~/.ukco</code> and is not uploaded.</p>
-		<p><a href="/pricing">Choose Starter or Pro</a> to keep it here and share it between your computers and Claude cloud sessions.</p>
+		<p>This workspace is on the Free plan, so its knowledge stays on your computer in <code>~/.ukco</code> and is not uploaded.</p>
+		<p><a href="/local">Open the knowledge on this computer</a>: ask Claude to “open my company knowledge”, or run <code>ukco local</code>, and this site reads it straight from your computer.</p>
+		{#if data.owner}<p><a href="/pricing">Choose Starter or Pro</a> to keep it here and share it between your computers, Claude cloud sessions and the people in your workspace.</p>{/if}
 	</div></div>
+{/if}
+{#if !data.cloud && !data.companies.length}
+	<!-- nothing in the cloud -->
 {:else}
 	<form method="GET" role="search">
 		<label for="q" class="label">Search your knowledge</label>
@@ -42,6 +46,13 @@
 			</tbody>
 		</table>
 	{:else}
-		<div class="inset">Nothing uploaded yet. In Claude Code, ask Claude to “sync my company knowledge to the cloud”, or run <code>ukco cloud push</code>.</div>
+		<div class="inset">Nothing uploaded yet.</div>
+	{/if}
+	{#if data.cloud}
+		<h2 class="m">Push the knowledge on your computer to the cloud</h2>
+		<p>In Claude Code, ask Claude to “sync my company knowledge to the cloud”, or run:</p>
+		<pre>ukco cloud use {data.workspaceId}   # only if you belong to more than one workspace
+ukco cloud push --all</pre>
+		<p class="small muted">Files changed both on your computer and here are never overwritten: the cloud copy is kept beside yours to merge. You can still <a href="/local">open the knowledge on this computer</a> without uploading it.</p>
 	{/if}
 {/if}

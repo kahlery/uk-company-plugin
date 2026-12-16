@@ -1,16 +1,6 @@
 <script>
-	import { formatBytes } from '#lib/plans.js';
+	import FileTable from '#lib/FileTable.svelte';
 	let { data } = $props();
-	const date = (/** @type {number} */ t) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-	const groups = $derived.by(() => {
-		/** @type {Map<string, typeof data.files>} */
-		const m = new Map();
-		for (const f of data.files) {
-			const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
-			m.set(dir, [...(m.get(dir) ?? []), f]);
-		}
-		return [...m.entries()];
-	});
 </script>
 
 <svelte:head><title>{data.profile?.name ?? data.company} – uk-company cloud knowledge</title></svelte:head>
@@ -34,14 +24,4 @@
 {/if}
 
 <h2 class="m">Files</h2>
-{#each groups as [dir, files]}
-	<table class="table">
-		<caption class="small">{dir ? dir + '/' : 'Company folder'}</caption>
-		<thead><tr><th scope="col">File</th><th scope="col" class="num">Size</th><th scope="col">Changed</th></tr></thead>
-		<tbody>
-			{#each files as f}
-				<tr><td><a href="/knowledge/{data.company}/{f.path}">{f.path.slice(dir ? dir.length + 1 : 0)}</a></td><td class="num">{formatBytes(f.size)}</td><td>{date(f.updated_at)}</td></tr>
-			{/each}
-		</tbody>
-	</table>
-{/each}
+<FileTable files={data.files} href={(p) => `/knowledge/${data.company}/${p}`} />

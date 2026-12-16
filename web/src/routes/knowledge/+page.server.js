@@ -6,10 +6,13 @@ import { listCompanies, search } from '#lib/server/storage.js';
 export function load({ locals, url }) {
 	if (!locals.user) redirect(303, '/sign-in?next=/knowledge');
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+	const ws = /** @type {import('#lib/server/workspace.js').Workspace} */ (locals.workspace);
 	return {
-		cloud: planById(locals.user.plan).cloud,
-		companies: listCompanies(locals.user.id),
+		cloud: planById(ws.plan).cloud,
+		owner: ws.role === 'owner',
+		workspaceId: ws.id,
+		companies: listCompanies(ws.id),
 		q,
-		results: q.length >= 2 ? search(locals.user.id, q) : null
+		results: q.length >= 2 ? search(ws.id, q) : null
 	};
 }

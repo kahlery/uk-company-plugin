@@ -130,6 +130,7 @@ export COMPANIES_HOUSE_API_KEY=xxxx   # https://developer.company-information.se
 | `/uk-company:companies-house` | Confirmation statement, identity verification, changes |
 | `/uk-company:automations` | Turn on daily deadline reminder emails and the weekly update digest (on your computer or as Claude cloud scheduled tasks) |
 | `/uk-company:reminders` | The daily reminder job itself (runs unattended) |
+| `/uk-company:knowledge-viewer` | Open the company knowledge on this computer in the browser (`ukco local`), and share cloud knowledge in a workspace |
 
 ## Automatic reminders
 
@@ -271,15 +272,19 @@ On the **Free** plan, or without signing in, nothing is uploaded. Email bodies, 
 
 [ukcompany.vafaill.co.uk](https://ukcompany.vafaill.co.uk) keeps each company folder in the cloud, so every computer and Claude Code cloud session you sign in works from the same company knowledge. You can also sign in on the website to browse and search it.
 
-| Plan | Price | Cloud storage | Companies in the cloud |
-|---|---|---|---|
-| Free | £0 | none: local only | – |
-| Starter | £5 a month | 25 MB | 1 |
-| Pro | £15 a month | 500 MB | 10 |
+| Plan | Price | Cloud storage | Companies in the cloud | People in the workspace |
+|---|---|---|---|---|
+| Free | £0 | none: local only | – | just you |
+| Starter | £5 a month | 25 MB | 1 | up to 3 |
+| Pro | £15 a month | 500 MB | 10 | up to 10 |
 
 - **Sign-in:** the first `/uk-company:setup` runs `ukco login`, which opens the website in your browser. You sign in (or create a free account) and approve the code shown in Claude Code. The plugin then keeps a token that you can remove at any time on the website's Account page. It is stored in the macOS Keychain, or in `~/.ukco/credentials.json` (mode 600) elsewhere. Nothing is pasted into the chat.
 - **Sync:** on Starter or Pro, the SessionStart hook syncs in the background, the hourly mail-watch and the weekly update push what they write, and `ukco cloud sync` syncs by hand. Files are versioned: a file changed both on this computer and in the cloud is never overwritten. The cloud copy is saved under `companies/<slug>/.conflicts/`, and you merge it, then run `ukco cloud resolve <path>`.
 - **Limits:** over a plan's limit, the cloud copy stays readable but new uploads are refused until you upgrade or remove files.
+- **Workspaces:** every account has a workspace. On Starter or Pro the owner invites people on the website's
+  Workspace page (single-use links that work for 7 days); they share the workspace's cloud knowledge. Members read and
+  push; only the owner manages billing, people and deleting the cloud copy. A member's plugin picks the shared
+  workspace with `ukco cloud use <id>`; without it, the plugin uses the member's own workspace (as before 0.9.0).
 
 ```bash
 ukco login                 # opens the browser; --start / --wait for non-interactive use
@@ -287,7 +292,27 @@ ukco whoami                # account, plan and usage
 ukco cloud status          # last sync and local changes
 ukco cloud sync            # pull, then push (--all for every company)
 ukco cloud resolve         # list conflicts; with a path, mark it merged
+ukco cloud workspaces      # workspaces you belong to (* = in use)
+ukco cloud use <id>        # work in another workspace (or: personal)
 ukco logout                # sign this computer out (local copy stays)
+```
+
+### Open the knowledge on this computer (any plan)
+
+On the Free plan the knowledge never leaves your computer, so the website cannot read it by itself. Ask Claude to
+**"open my company knowledge"** (or run `ukco local`). This starts a small read-only server on `127.0.0.1` and opens
+[ukcompany.vafaill.co.uk/local](https://ukcompany.vafaill.co.uk/local) with a one-time key in the link's `#` part, which
+browsers never send to the website. Your browser then shows each company's profile, upcoming deadlines and knowledge
+files straight from `~/.ukco`; nothing is uploaded.
+
+- Only this computer can connect (it listens on `127.0.0.1`), every request needs the key, only the uk-company website
+  may read the answers (CORS), and it can only read files inside `~/.ukco/companies`. It stops after 2 hours without
+  use, or with Ctrl-C.
+- Works in Chrome, Edge and Firefox. Chrome may ask you to allow the site to reach devices on your local network.
+  Safari may block it; use another browser there.
+
+```bash
+ukco local                 # opens the browser; --port N, --no-browser
 ```
 
 ### Cloud knowledge site

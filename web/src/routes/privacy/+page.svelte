@@ -22,7 +22,11 @@
 		<li>a session cookie that keeps you signed in, and the names of the plugin sign-ins you approve and when they were last used;</li>
 		<li>your IP address, used for a short time to limit repeated sign-in and sign-up attempts, and in our server logs.</li>
 	</ul>
-	<p>On the Free plan nothing about your companies is uploaded. We do not use advertising or analytics cookies.</p>
+	<p>
+		On the Free plan nothing about your companies is uploaded. When you open the knowledge on your computer on this site (<code>ukco local</code>),
+		your browser reads it straight from your computer; it is not sent to us. We do not use advertising or analytics cookies.
+	</p>
+	<p>For workspaces we also store who belongs to which workspace, their role, and the invite links the owner creates (with an optional note) and who used them.</p>
 
 	<h2 id="why">Why we use it, and our lawful basis</h2>
 	<ul>
@@ -32,7 +36,7 @@
 		<li><strong>To send you emails about your account</strong> (for example changes to prices or these terms): to perform our contract with you. We do not send marketing emails.</li>
 	</ul>
 	<p>
-		Where your knowledge files contain personal data about other people, you decide what to upload. We store it on your behalf only to
+		Where your knowledge files contain personal data about other people, you decide what to upload, and the workspace owner decides who can see it. We store it on your behalf only to
 		provide the service.
 	</p>
 
@@ -57,7 +61,8 @@
 
 	<h2 id="security">Keeping it safe</h2>
 	<p>
-		Knowledge files are only readable by your account and by plugin sign-ins you approved. You can remove a plugin sign-in on the Account
+		Knowledge files are only readable by the members of the workspace they belong to and by the plugin sign-ins those members approved.
+		If you join someone else’s workspace, its owner and other members can see your email address and the knowledge you add to it. You can remove a plugin sign-in on the Account
 		page. All traffic uses HTTPS. Passwords are stored only as a scrypt hash.
 	</p>
 

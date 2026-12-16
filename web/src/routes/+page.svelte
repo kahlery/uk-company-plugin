@@ -1,6 +1,6 @@
 <script>
 	import Icon from '#lib/Icon.svelte';
-	import { PLANS } from '#lib/plans.js';
+	import { PLANS, seatsLabel } from '#lib/plans.js';
 	let { data } = $props();
 
 	const INSTALL_URL = 'https://github.com/kahlery/uk-company-plugin#installation';
@@ -118,6 +118,7 @@
 				<h3>{plan.name}</h3>
 				<p class="price">{plan.price} {#if plan.period}<span>{plan.period}</span>{/if}</p>
 				<p class="small">{plan.summary}</p>
+				<p class="small"><strong>{seatsLabel(plan)}</strong></p>
 			</li>
 		{/each}
 	</ul>

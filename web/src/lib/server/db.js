@@ -42,8 +42,34 @@ CREATE TABLE IF NOT EXISTS device_codes (
 	expires_at INTEGER NOT NULL,
 	last_poll_at INTEGER
 );
-CREATE TABLE IF NOT EXISTS files (
+CREATE TABLE IF NOT EXISTS workspaces (
+	id INTEGER PRIMARY KEY,
+	owner_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workspace_members (
+	workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
 	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+	joined_at INTEGER NOT NULL,
+	PRIMARY KEY (workspace_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS workspace_members_user ON workspace_members(user_id);
+CREATE TABLE IF NOT EXISTS workspace_invites (
+	id INTEGER PRIMARY KEY,
+	workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+	token TEXT NOT NULL UNIQUE,
+	label TEXT NOT NULL DEFAULT '',
+	created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL,
+	used_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	used_at INTEGER,
+	revoked_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS files (
+	workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
 	company TEXT NOT NULL,
 	path TEXT NOT NULL,
 	content BLOB NOT NULL,
@@ -51,7 +77,7 @@ CREATE TABLE IF NOT EXISTS files (
 	sha256 TEXT NOT NULL,
 	version INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
-	PRIMARY KEY (user_id, company, path)
+	PRIMARY KEY (workspace_id, company, path)
 );
 CREATE TABLE IF NOT EXISTS stripe_events (
 	id TEXT PRIMARY KEY,
@@ -68,7 +94,45 @@ export function getDb() {
 	// Columns added after the first release: CREATE TABLE IF NOT EXISTS leaves an existing table as it was.
 	const cols = new Set(/** @type {any[]} */ (db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name));
 	if (!cols.has('cancel_at')) db.exec('ALTER TABLE users ADD COLUMN cancel_at INTEGER');
+	migrateWorkspaces(db);
 	return db;
+}
+
+/** Every user owns one personal workspace (created here for accounts made before workspaces existed), and files
+ * belong to a workspace instead of a user. Safe to run on every start. @param {DatabaseSync} db */
+function migrateWorkspaces(db) {
+	db.exec('BEGIN IMMEDIATE');
+	try {
+		ensurePersonalWorkspaces(db);
+		const fileCols = new Set(/** @type {any[]} */ (db.prepare('PRAGMA table_info(files)').all()).map((c) => c.name));
+		if (fileCols.has('user_id') && !fileCols.has('workspace_id')) {
+			db.exec(`CREATE TABLE files_new (
+				workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+				company TEXT NOT NULL, path TEXT NOT NULL, content BLOB NOT NULL, size INTEGER NOT NULL,
+				sha256 TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+				PRIMARY KEY (workspace_id, company, path));
+			INSERT INTO files_new (workspace_id, company, path, content, size, sha256, version, updated_at)
+				SELECT w.id, f.company, f.path, f.content, f.size, f.sha256, f.version, f.updated_at
+				FROM files f JOIN workspaces w ON w.owner_id = f.user_id;
+			DROP TABLE files;
+			ALTER TABLE files_new RENAME TO files;`);
+		}
+		db.exec('COMMIT');
+	} catch (e) {
+		if (db.isTransaction) db.exec('ROLLBACK');
+		throw e;
+	}
+}
+
+/** @param {DatabaseSync} db */
+export function ensurePersonalWorkspaces(db) {
+	const t = now();
+	db.prepare('INSERT INTO workspaces (owner_id, name, created_at) SELECT id, email, ? FROM users WHERE id NOT IN (SELECT owner_id FROM workspaces)').run(t);
+	db.prepare(
+		`INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
+		 SELECT w.id, w.owner_id, 'owner', ? FROM workspaces w
+		 WHERE NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = w.id AND m.user_id = w.owner_id)`
+	).run(t);
 }
 
 export const now = () => Math.floor(Date.now() / 1000);

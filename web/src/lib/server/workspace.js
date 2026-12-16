@@ -1,0 +1,197 @@
+// Workspaces: every user owns one personal workspace and can be a member of others. Cloud knowledge (files) belongs
+// to a workspace; the workspace's plan is its owner's plan. Every query here is scoped by membership.
+import { getDb, now, ensurePersonalWorkspaces } from './db.js';
+import { randomToken } from './auth.js';
+import { planById } from '#lib/plans.js';
+
+export const WS_COOKIE = 'ukco_ws';
+export const INVITE_DAYS = 7;
+
+/** @typedef {{ id: number, name: string, owner_id: number, owner_email: string, role: 'owner' | 'member',
+ *   plan: string, personal: boolean }} Workspace */
+
+/** @param {any} r @param {number} userId @returns {Workspace} */
+const shape = (r, userId) => ({
+	id: Number(r.id),
+	name: r.name,
+	owner_id: Number(r.owner_id),
+	owner_email: r.owner_email,
+	role: r.role,
+	plan: r.plan,
+	personal: Number(r.owner_id) === userId
+});
+
+const SELECT = `SELECT w.id, w.name, w.owner_id, o.email AS owner_email, o.plan, m.role
+	FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id JOIN users o ON o.id = w.owner_id`;
+
+/** The user's own workspace, created if it is missing. @param {number} userId */
+export function personalWorkspace(userId) {
+	const db = getDb();
+	let r = db.prepare(`${SELECT} WHERE m.user_id = ? AND w.owner_id = ?`).get(userId, userId);
+	if (!r) {
+		ensurePersonalWorkspaces(db);
+		r = db.prepare(`${SELECT} WHERE m.user_id = ? AND w.owner_id = ?`).get(userId, userId);
+	}
+	return shape(r, userId);
+}
+
+/** A workspace the user belongs to, or null. @param {number} userId @param {number} wsId */
+export function membership(userId, wsId) {
+	if (!Number.isSafeInteger(wsId) || wsId <= 0) return null;
+	const r = getDb().prepare(`${SELECT} WHERE m.user_id = ? AND w.id = ?`).get(userId, wsId);
+	return r ? shape(r, userId) : null;
+}
+
+/** All workspaces of a user, their own first. @param {number} userId */
+export function workspacesOf(userId) {
+	personalWorkspace(userId);
+	return /** @type {any[]} */ (getDb().prepare(`${SELECT} WHERE m.user_id = ? ORDER BY (w.owner_id = ?) DESC, w.name`).all(userId, userId)).map((r) =>
+		shape(r, userId)
+	);
+}
+
+/** The workspace selected by a cookie or header value, falling back to the personal one.
+ * @param {number} userId @param {string | null | undefined} raw */
+export function selectWorkspace(userId, raw) {
+	return (raw && membership(userId, Number(raw))) || personalWorkspace(userId);
+}
+
+/** Display name: the owner's email for personal workspaces. @param {Workspace} ws */
+export const label = (ws) => (ws.personal ? 'Your workspace' : `${ws.owner_email}’s workspace`);
+
+/** @param {number} wsId */
+export function members(wsId) {
+	return /** @type {any[]} */ (
+		getDb()
+			.prepare('SELECT u.id, u.email, m.role, m.joined_at FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? ORDER BY m.role = \'owner\' DESC, m.joined_at')
+			.all(wsId)
+	).map((r) => ({ id: Number(r.id), email: r.email, role: r.role, joined_at: Number(r.joined_at) }));
+}
+
+/** @param {number} wsId */
+export function memberCount(wsId) {
+	return Number(/** @type {any} */ (getDb().prepare('SELECT COUNT(*) AS n FROM workspace_members WHERE workspace_id = ?').get(wsId)).n);
+}
+
+/** Invites that can still be accepted. @param {number} wsId */
+export function pendingInvites(wsId) {
+	return /** @type {any[]} */ (
+		getDb()
+			.prepare('SELECT id, token, label, created_at, expires_at FROM workspace_invites WHERE workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC')
+			.all(wsId, now())
+	).map((r) => ({ id: Number(r.id), token: r.token, label: r.label, created_at: Number(r.created_at), expires_at: Number(r.expires_at) }));
+}
+
+/** Seats in use (members) and seats the plan allows. @param {Workspace} ws */
+export function seats(ws) {
+	const plan = planById(ws.plan);
+	const used = memberCount(ws.id);
+	const pending = pendingInvites(ws.id).length;
+	return { used, pending, limit: plan.seats, canInvite: used + pending < plan.seats, over: used > plan.seats };
+}
+
+export class WorkspaceError extends Error {
+	/** @param {number} status @param {string} message */
+	constructor(status, message) {
+		super(message);
+		this.status = status;
+	}
+}
+
+/** @param {Workspace} ws */
+function requireOwner(ws) {
+	if (ws.role !== 'owner') throw new WorkspaceError(403, 'Only the workspace owner can do this.');
+}
+
+/** @param {Workspace} ws @param {number} userId @param {string} note */
+export function createInvite(ws, userId, note) {
+	requireOwner(ws);
+	const db = getDb();
+	db.exec('BEGIN IMMEDIATE');
+	try {
+		const s = seats(ws);
+		if (!s.canInvite) {
+			throw new WorkspaceError(
+				402,
+				s.limit <= 1
+					? 'The Free plan is for one person. Choose Starter or Pro to invite people.'
+					: `Your ${planById(ws.plan).name} plan allows ${s.limit} people, counting you and pending invites. Remove someone, revoke an invite or choose a bigger plan.`
+			);
+		}
+		const token = randomToken(24);
+		const t = now();
+		db.prepare('INSERT INTO workspace_invites (workspace_id, token, label, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+			ws.id,
+			token,
+			note.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120),
+			userId,
+			t,
+			t + INVITE_DAYS * 86400
+		);
+		db.exec('COMMIT');
+		return token;
+	} catch (e) {
+		if (db.isTransaction) db.exec('ROLLBACK');
+		throw e;
+	}
+}
+
+/** @param {Workspace} ws @param {number} inviteId */
+export function revokeInvite(ws, inviteId) {
+	requireOwner(ws);
+	return getDb().prepare('UPDATE workspace_invites SET revoked_at = ? WHERE id = ? AND workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL').run(now(), inviteId, ws.id).changes > 0;
+}
+
+/** The invite behind a link, with why it cannot be used (if so). @param {string} token */
+export function inviteByToken(token) {
+	if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+	const r = /** @type {any} */ (
+		getDb()
+			.prepare('SELECT i.*, w.name, w.owner_id, o.email AS owner_email, o.plan FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id JOIN users o ON o.id = w.owner_id WHERE i.token = ?')
+			.get(token)
+	);
+	if (!r) return null;
+	const problem = r.revoked_at ? 'revoked' : r.used_at ? 'used' : Number(r.expires_at) <= now() ? 'expired' : null;
+	return { id: Number(r.id), workspace_id: Number(r.workspace_id), owner_email: r.owner_email, owner_id: Number(r.owner_id), label: r.label, plan: r.plan, expires_at: Number(r.expires_at), problem };
+}
+
+/** Join a workspace with an invite link. Single use; the seat limit is checked again. @param {string} token @param {number} userId */
+export function acceptInvite(token, userId) {
+	const db = getDb();
+	db.exec('BEGIN IMMEDIATE');
+	try {
+		const inv = inviteByToken(token);
+		if (!inv) throw new WorkspaceError(404, 'This invite link is not valid.');
+		if (inv.problem) throw new WorkspaceError(410, `This invite link was already ${inv.problem === 'used' ? 'used' : inv.problem}. Ask the workspace owner for a new one.`);
+		if (membership(userId, inv.workspace_id)) throw new WorkspaceError(409, 'You are already a member of this workspace.');
+		const limit = planById(inv.plan).seats;
+		if (memberCount(inv.workspace_id) >= limit) throw new WorkspaceError(402, 'This workspace is full: its plan has no free places. Ask the owner to choose a bigger plan or remove someone.');
+		const t = now();
+		db.prepare('UPDATE workspace_invites SET used_by = ?, used_at = ? WHERE id = ? AND used_at IS NULL').run(userId, t, inv.id);
+		db.prepare("INSERT INTO workspace_members (workspace_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)").run(inv.workspace_id, userId, t);
+		db.exec('COMMIT');
+		return inv.workspace_id;
+	} catch (e) {
+		if (db.isTransaction) db.exec('ROLLBACK');
+		throw e;
+	}
+}
+
+/** @param {Workspace} ws @param {number} memberId */
+export function removeMember(ws, memberId) {
+	requireOwner(ws);
+	if (memberId === ws.owner_id) throw new WorkspaceError(400, 'The owner cannot be removed.');
+	return getDb().prepare("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ? AND role = 'member'").run(ws.id, memberId).changes > 0;
+}
+
+/** @param {Workspace} ws @param {number} userId */
+export function leave(ws, userId) {
+	if (ws.role === 'owner') throw new WorkspaceError(400, 'You own this workspace, so you cannot leave it.');
+	return getDb().prepare("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ? AND role = 'member'").run(ws.id, userId).changes > 0;
+}
+
+/** Delete every cloud file of the workspace. @param {Workspace} ws */
+export function deleteWorkspaceData(ws) {
+	requireOwner(ws);
+	return Number(getDb().prepare('DELETE FROM files WHERE workspace_id = ?').run(ws.id).changes);
+}

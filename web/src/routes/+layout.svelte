@@ -15,7 +15,11 @@
 		<li><a href="/pricing" class="rail-item" aria-current={current('/pricing')}><span class="rail-indicator"><Icon name="sell" filled={!!current('/pricing')} /></span><span class="rail-label">Plans</span></a></li>
 		{#if data.user}
 			<li><a href="/knowledge" class="rail-item" aria-current={current('/knowledge')}><span class="rail-indicator"><Icon name="menu_book" filled={!!current('/knowledge')} /></span><span class="rail-label">Knowledge</span></a></li>
+			<li><a href="/workspace" class="rail-item" aria-current={current('/workspace')}><span class="rail-indicator"><Icon name="groups" filled={!!current('/workspace')} /></span><span class="rail-label">Workspace</span></a></li>
 			<li><a href="/account" class="rail-item" aria-current={current('/account')}><span class="rail-indicator"><Icon name="account_circle" filled={!!current('/account')} /></span><span class="rail-label">Account</span></a></li>
+		{/if}
+		{#if !data.workspace?.cloud}
+			<li><a href="/local" class="rail-item" aria-current={current('/local')} title="Open the knowledge on this computer"><span class="rail-indicator"><Icon name="computer" filled={!!current('/local')} /></span><span class="rail-label">This computer</span></a></li>
 		{/if}
 	</ul>
 	<ul class="rail-items rail-end">
@@ -32,6 +36,16 @@
 	<header class="top-bar">
 		<img class="brand-mark" src="/logo.svg" alt="" width="32" height="32" />
 		<span class="brand-name">uk-company <small>cloud knowledge</small> <strong class="tag">Beta</strong></span>
+		{#if data.workspace && data.workspaces.length > 1}
+			<form method="POST" action="/workspace?/switch" class="search-row" style="margin-left: auto; max-width: 440px">
+				<label for="ws-switch" class="visually-hidden">Workspace</label>
+				<select class="input" id="ws-switch" name="id" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+					{#each data.workspaces as w}<option value={w.id} selected={w.id === data.workspace.id}>{w.name}</option>{/each}
+				</select>
+				<input type="hidden" name="back" value={page.url.pathname} />
+				<button class="button secondary">Switch</button>
+			</form>
+		{/if}
 	</header>
 	<main id="main-content">
 		{@render children()}
