@@ -1,4 +1,5 @@
 <script>
+	import Turnstile from '#lib/Turnstile.svelte';
 	let { data, form } = $props();
 	const errors = $derived(/** @type {Record<string, string>} */ (form?.errors ?? {}));
 </script>
@@ -31,6 +32,7 @@
 				<input class="input" id="password" name="password" type="password" autocomplete="new-password" />
 			</div>
 			<p>By creating an account you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy notice</a>.</p>
+			<Turnstile siteKey={data.turnstileSiteKey} action="signup" error={errors['turnstile-check']} />
 			<button class="button">Create account</button>
 		</form>
 		<p>Already have an account? <a href="/sign-in?next={encodeURIComponent(data.next)}">Sign in</a>.</p>

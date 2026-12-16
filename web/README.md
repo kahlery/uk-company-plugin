@@ -33,6 +33,16 @@ page says it is not a government service.
   the plan in step with the subscription (`checkout.session.completed`, `customer.subscription.*`).
 - **Knowledge browser:** `/knowledge` (companies and search), `/knowledge/:company`, `/knowledge/:company/:path`
   (Markdown rendered with raw HTML escaped, CSV as a table, JSON pretty-printed), `/download/...`.
+- **Bot check:** [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) on `/sign-in` and
+  `/create-account`. The widget (`src/lib/Turnstile.svelte`) loads Cloudflare's script only on those pages and adds
+  `cf-turnstile-response` to the form; the form action checks it with Siteverify (`src/lib/server/turnstile.js`),
+  including the action (`login` / `signup`) and the hostname. Env: `PUBLIC_TURNSTILE_SITE_KEY` (shown in the page,
+  read at runtime) and `TURNSTILE_SECRET_KEY`. Without the secret the check is skipped with a warning in the log,
+  so `npm run dev` and `npm test` need no keys. `TURNSTILE_HOSTNAMES` overrides the expected hostname (default: the
+  host of `ORIGIN`). For local tests use Cloudflare's
+  [test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/): site key
+  `1x00000000000000000000AA` with secret `1x0000000000000000000000000000000AA` (always passes) or
+  `2x0000000000000000000000000000000AA` (always fails).
 - **Storage:** one SQLite file via Node's built-in `node:sqlite` (Node 22.13 or later), no native modules.
 
 ## Run locally
@@ -66,7 +76,7 @@ What the owner needs to do once:
    sudo git clone https://github.com/kahlery/uk-company-plugin /opt/ukcompany
    sudo git config --global --add safe.directory /opt/ukcompany   # lets root run git pull in the checkout
    cd /opt/ukcompany/web && npm ci && npm run build
-   sudo cp .env.example /etc/ukcompany.env && sudo chmod 600 /etc/ukcompany.env   # fill in the Stripe values
+   sudo cp .env.example /etc/ukcompany.env && sudo chmod 600 /etc/ukcompany.env   # fill in the Stripe and Turnstile values
    sudo cp deploy/ukcompany.service /etc/systemd/system/ && sudo systemctl enable --now ukcompany
    ```
    Keep `HOST=127.0.0.1` in `/etc/ukcompany.env`, so the app is only reachable through Caddy.
