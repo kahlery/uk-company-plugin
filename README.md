@@ -4,6 +4,22 @@
 
 A "virtual accountant" plugin for UK limited companies. It covers bookkeeping, annual accounts, corporation tax, VAT, payroll, dividends, director tax and Companies House filings. It also tracks every deadline and adds them to Apple, Google or Outlook calendars.
 
+## See it in action
+
+<p align="center"><img src="assets/demo-cli.gif" alt="Animated demo: companies, deadlines, corporation tax and salary vs dividend from the ukco CLI" width="820"></p>
+
+All examples use made-up companies (Example Ltd, Northwind Studio Ltd).
+
+| What it does | What you see |
+|---|---|
+| **Several companies, one folder each.** `ukco companies` lists every company in your store and switches between them. | see the GIF above |
+| **Every deadline, colour-coded.** Companies House, Corporation Tax, VAT, PAYE and Self Assessment, worked out from the company's dates; overdue in red, urgent in amber. | <img src="assets/deadlines.png" alt="ukco deadlines output" width="480"> |
+| **Tax maths from official rates.** Corporation tax with marginal relief, and the best salary / dividend split for directors, from `data/rates.json`. | see the GIF above |
+| **Deadline reminder emails.** One email 30, 14, 7, 3 and 1 day before each deadline and on the day. | <img src="assets/email-reminder.png" alt="Example deadline reminder email" width="300"> |
+| **Weekly update email.** What changed in official rates and rules, what it means for each of your companies, and the pull request to review. | <img src="assets/email-weekly.png" alt="Example weekly update email" width="300"> |
+| **Calendar.** `ukco ics` exports every deadline with alarms for Apple, Google or Outlook Calendar. | `ukco ics --out deadlines.ics` |
+| **Bookkeeping, accounts, VAT, payroll, dividends.** Bank CSV import and categorisation, year-end accounts, the 9-box VAT return, PAYE/RTI, board minutes and dividend vouchers. | `/uk-company:bookkeeping`, `/uk-company:accounts`, `/uk-company:vat`, ... |
+
 ## How it works
 
 ```mermaid
@@ -113,20 +129,30 @@ export COMPANIES_HOUSE_API_KEY=xxxx   # https://developer.company-information.se
   - **Google Calendar:** if the Google Calendar connector is attached, Claude adds the events directly. Otherwise import the file via Settings → Import.
   - **Outlook:** Add calendar → Upload from file.
 
-## One folder per company
+## Shared knowledge vs. your companies
 
-Everything about a company lives in its own folder, so several companies never mix:
+The plugin is a product for any number of UK companies, so it keeps two kinds of knowledge strictly apart:
+
+| | Where it lives | Who changes it |
+|---|---|---|
+| **Shared knowledge**: tax rates, thresholds, filing rules, procedures | this repo: `data/rates.json`, `skills/*` | the weekly update (official sources only), via a reviewed pull request; every user gets it by updating the plugin |
+| **Company knowledge**: profile, deadlines, ledger, facts from email, what each change means for the company | **your own store**: `~/.ukco` (or any `UKCO_HOME`), synced to your ukco account when signed in | your own Claude: setup, bookkeeping, mail-watch and the weekly update's per-company step |
+
+No company data is ever written to this repo. Each user's store holds one folder per company, so several companies never mix:
 
 ```
 ~/.ukco/companies/<slug>/
   profile.json          company profile (year end, VAT, PAYE, directors, done filings)
   ledger.csv            bookkeeping ledger
   knowledge/            facts and open actions from mail-watch
+  knowledge/regulatory-updates.md   official changes that affect this company, kept by the weekly update
   watch-profile.json    optional: what the weekly update should watch for (else derived from profile.json)
   updates/<date>.md     what each weekly update meant for this company
 ```
 
-`ukco.py watch-profiles` lists them. In this repo, `companies/<slug>/` holds the same watch profile and update notes for the maintainer's cloud run (public facts only).
+Every week the update checks **each registered company** (`ukco.py companies`, `ukco.py watch-profiles`), writes that company's notes, updates its knowledge and open actions, and emails one summary with a section per company.
+
+In Claude Code cloud sessions the container is temporary, so point `UKCO_HOME` at a persistent private folder (for example a Claude project's shared files folder) or sign in to the ukco service.
 
 ## Emails
 
@@ -171,7 +197,7 @@ The Mac needs to be on. If it is asleep at the scheduled time, the job runs when
 
 ### Cloud PR mode (no Mac needed)
 
-A weekly Claude Code cloud schedule can run the same job against this repo instead. It pulls the GOV.UK, HMRC, HM Treasury, Companies House and legislation.gov.uk feeds in [`data/sources.json`](data/sources.json), updates `data/rates.json` and the skill texts from official sources only, checks every change against each company in [`companies/<slug>/watch-profile.json`](companies/), opens (or extends) one `weekly-update/<date>` pull request, and always emails a formatted summary with the PR link. Merging the PR is what updates the plugin. Seen items are kept in `.ukco-updates/state.json` so nothing is reported twice. The cloud environment must allow `www.gov.uk`, `www.legislation.gov.uk`, `companieshouse.blog.gov.uk` and `assets.publishing.service.gov.uk`. See "Cloud PR mode" in [`skills/weekly-update/SKILL.md`](skills/weekly-update/SKILL.md).
+A weekly Claude Code cloud schedule can run the same job against this repo instead. It pulls the GOV.UK, HMRC, HM Treasury, Companies House and legislation.gov.uk feeds in [`data/sources.json`](data/sources.json), updates `data/rates.json` and the skill texts from official sources only, opens (or extends) one `weekly-update/<date>` pull request with the shared changes only, then checks every company in the maintainer's private store and always emails a formatted summary with a section per company and the PR link. Merging the PR is what updates the plugin. Seen items are kept in `.ukco-updates/state.json` so nothing is reported twice. The cloud environment must allow `www.gov.uk`, `www.legislation.gov.uk`, `companieshouse.blog.gov.uk` and `assets.publishing.service.gov.uk`. See "Cloud PR mode" in [`skills/weekly-update/SKILL.md`](skills/weekly-update/SKILL.md).
 
 ## Hourly mail-watch (company knowledge from your email)
 

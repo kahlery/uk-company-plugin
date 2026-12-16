@@ -1280,11 +1280,10 @@ def cmd_email_html(a):
 
 # ------------------------------------------------------- watch profiles
 def watch_profiles() -> list[dict]:
-    """Per-company facts the weekly update checks news against. One folder per company:
-    <plugin>/companies/<slug>/watch-profile.json (maintainer cloud runs; public facts only) and
-    $UKCO_HOME/companies/<slug>/watch-profile.json; otherwise derived from that company's profile.json."""
+    """Per-company facts the weekly update checks news against, from the user's own store (never the plugin):
+    $UKCO_HOME/companies/<slug>/watch-profile.json, otherwise derived from that company's profile.json."""
     out, seen = [], set()
-    for base in (ROOT / "companies", HOME / "companies"):
+    for base in (HOME / "companies",):
         if not base.exists():
             continue
         for d in sorted(x for x in base.iterdir() if x.is_dir()):
@@ -2369,6 +2368,7 @@ KB_TOPICS = {
     "hmrc-self-assessment": "HMRC Self Assessment (directors)", "companies-house": "Companies House",
     "bank": "Bank & payments", "accountant-and-advisers": "Accountant, advisers & software",
     "identifiers": "Company identifiers (CRN, UTR, VAT, PAYE ref, ARD...)", "other": "Other company matters",
+    "regulatory-updates": "Official rule and rate changes that affect this company (weekly update)",
 }
 KB_INDEX_MAX_LINES, KB_INDEX_MAX_BYTES, KB_HISTORY_MAX = 40, 2048, 15
 MAIL_LOG_MAX, MW_SEEN_MAX, MW_ALERTS_MAX = 2000, 5000, 30

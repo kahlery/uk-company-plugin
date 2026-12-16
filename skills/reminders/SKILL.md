@@ -17,17 +17,18 @@ Read them from the prompt first, then from `ukco config` (`python3 ${CLAUDE_PLUG
 | `reminder_calendar` | name or id of a Google Calendar that holds the company's deadlines | none |
 | `reminder_days` | days-before at which to remind | `30,14,7,3,1,0` |
 | `language` | email language | `en` (official UK terms always stay in English) |
-| company | which company (`--company <slug>`) | the default company |
+| store | `UKCO_HOME`: the user's own company store (one folder per company) | `~/.ukco` |
+| company | which companies | **every company in the store** (`$UKCO companies`) |
 
 ## 1. Collect deadlines
 
 Use every source that is available and merge them. Two items are the same deadline when they have the same date and clearly the same filing or payment.
 
-**A. ukco deadlines** (when a company profile exists, locally or via the ukco service):
+**A. ukco deadlines**, for each company in the store (`$UKCO companies`; use `--company <slug>`):
 
 ```bash
 $UKCO sync pull --quiet                                          # harmless in local mode
-$UKCO deadlines --days 31 --overdue-days 7 --json --no-bookkeeping
+$UKCO --company <slug> deadlines --days 31 --overdue-days 7 --json --no-bookkeeping
 ```
 
 Each item has `date`, `days_left`, `title`, `authority`, `description`, `penalty`. If the command says there is no company, skip this source.
@@ -52,7 +53,7 @@ Because the thresholds are exact days, a daily run never repeats a reminder, so 
 
 Needs an email-sending tool (for example a Gmail `send_message` tool). If none is available, print `UKCO_FAILED: mail connector missing` with the reminder text, so the local runner can show a desktop notification.
 
-Send **one** email to `notify_email`:
+Send **one** email to `notify_email` (with several companies: one section per company, company name in each item):
 
 - **Subject:** one item: `[<Company>] <title> – <N> days left (<date>)`; due today: `[<Company>] DUE TODAY: <title>`; several: `[<Company>] <n> upcoming deadlines – next: <title> in <N> days`.
 - **Body:** always use the plugin's email layout (colourful, formatted). Write a JSON spec and render it, never hand-write HTML:
