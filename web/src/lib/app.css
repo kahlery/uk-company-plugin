@@ -17,7 +17,11 @@
 	color-scheme: light dark;
 
 	/* colour: light scheme */
-	--md-sys-color-primary: #005796;
+	/* primary is pinned to the brand blue #1d70b8 (owner's choice; generated tone was #005796).
+	   white on it is 5.17:1, on surface 4.92:1. On surface-container and higher it drops below 4.5:1,
+	   so text links there use --app-link-on-container (the generated tone 40). */
+	--md-sys-color-primary: #1d70b8;
+	--app-link-on-container: #005796;
 	--md-sys-color-on-primary: #ffffff;
 	--md-sys-color-primary-container: #1d70b8;
 	--md-sys-color-on-primary-container: #e9f1ff;
@@ -136,6 +140,7 @@
 @media (prefers-color-scheme: dark) {
 	:root {
 		--md-sys-color-primary: #a0caff;
+		--app-link-on-container: #a0caff;
 		--md-sys-color-on-primary: #003259;
 		--md-sys-color-primary-container: #1d70b8;
 		--md-sys-color-on-primary-container: #e9f1ff;
@@ -235,8 +240,8 @@ a:focus-visible { border-radius: var(--md-sys-shape-corner-extra-small); text-de
 .brand-mark { display: none; width: 32px; height: 32px; }
 .brand-name { font: var(--md-sys-typescale-title-medium); letter-spacing: 0.15px; color: var(--md-sys-color-on-surface); }
 .brand-name small { font: var(--md-sys-typescale-body-medium); color: var(--md-sys-color-on-surface-variant); margin-left: 4px; }
-.phase-banner { margin: 0 0 0 auto; display: flex; align-items: center; gap: 8px; font: var(--md-sys-typescale-body-small); letter-spacing: 0.4px; color: var(--md-sys-color-on-surface-variant); }
-.phase-banner .tag { margin: 0; }
+.brand-name .tag { margin: 0 0 0 8px; }
+.inset a, .notification a, .plan.current a { color: var(--app-link-on-container); }
 main { display: block; flex: 1; padding-top: 24px; padding-bottom: 64px; }
 
 @media (max-width: 599px) {
@@ -252,7 +257,6 @@ main { display: block; flex: 1; padding-top: 24px; padding-bottom: 64px; }
 	.top-bar, main, .site-footer > * { padding-left: 16px; padding-right: 16px; }
 	.top-bar { padding-top: 12px; }
 	.brand-mark { display: inline-block; }
-	.phase-banner { margin-left: 0; flex-basis: 100%; }
 	main { padding-top: 16px; padding-bottom: 48px; }
 }
 

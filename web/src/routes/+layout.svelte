@@ -31,8 +31,7 @@
 <div class="app-body">
 	<header class="top-bar">
 		<img class="brand-mark" src="/logo.svg" alt="" width="32" height="32" />
-		<span class="brand-name">uk-company <small>cloud knowledge</small></span>
-		<p class="phase-banner"><strong class="tag">Beta</strong>This is a new service. It is not a government service.</p>
+		<span class="brand-name">uk-company <small>cloud knowledge</small> <strong class="tag">Beta</strong></span>
 	</header>
 	<main id="main-content">
 		{@render children()}
