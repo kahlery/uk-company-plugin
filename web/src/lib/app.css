@@ -501,7 +501,7 @@ footer.site-footer a:hover { color: var(--md-sys-color-primary); text-decoration
 .footer-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font: var(--md-sys-typescale-body-medium); }
 .footer-rule { width: 100%; max-width: 720px; margin: 32px auto; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
 .footer-meta { max-width: 720px; margin: 0 auto; display: grid; justify-items: center; gap: 8px; }
-.footer-meta img { margin-bottom: 4px; border-radius: var(--md-sys-shape-corner-small); }
+.footer-meta img { margin-bottom: 4px; }
 .footer-meta p { margin: 0; }
 footer.site-footer .small { font: var(--md-sys-typescale-body-small); letter-spacing: 0.4px; }
 @media (max-width: 599px) { .footer-nav { grid-template-columns: 1fr; } }
