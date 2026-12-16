@@ -17,6 +17,7 @@ export function load({ locals }) {
 		plan,
 		status: user.subscription_status,
 		periodEnd: user.current_period_end ? Number(user.current_period_end) : null,
+		cancelAt: user.cancel_at ? Number(user.cancel_at) : null,
 		hasBilling: Boolean(user.stripe_customer_id),
 		usage: usage(user.id),
 		companies: listCompanies(user.id),

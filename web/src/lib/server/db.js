@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
 	stripe_subscription_id TEXT,
 	subscription_status TEXT,
 	current_period_end INTEGER,
+	cancel_at INTEGER,
 	created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -64,6 +65,9 @@ export function getDb() {
 	if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
 	db = new DatabaseSync(file);
 	db.exec(SCHEMA);
+	// Columns added after the first release: CREATE TABLE IF NOT EXISTS leaves an existing table as it was.
+	const cols = new Set(/** @type {any[]} */ (db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name));
+	if (!cols.has('cancel_at')) db.exec('ALTER TABLE users ADD COLUMN cancel_at INTEGER');
 	return db;
 }
 
