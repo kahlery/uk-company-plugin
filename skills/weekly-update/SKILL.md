@@ -10,6 +10,7 @@ You are running **unattended** (often via `claude -p`), so nobody will answer qu
 There are two ways this job runs:
 - **Local mode** (default): on the user's Mac/Linux box via `scripts/weekly-run.sh`. Follow steps 0 to 7 below.
 - **Cloud PR mode**: a weekly scheduled Claude Code cloud session with this repo checked out. The prompt says "cloud PR mode". Follow the **Cloud PR mode** section at the end, which changes steps 0, 5, 6 and 7. Everything else (fetch, triage, number checks, rule edits) is the same.
+- **Cloud digest mode**: a weekly scheduled Claude Code cloud session for a plugin *user* (no write access to the plugin repo). The prompt says "cloud digest mode". Follow the **Cloud digest mode** section at the end.
 
 ```bash
 UKCO="python3 ${CLAUDE_PLUGIN_ROOT:-<plugin dir given in the prompt>}/scripts/ukco.py"
@@ -128,15 +129,15 @@ Also gather:
 Otherwise send nothing.
 
 Email requirements:
-- Write it in the configured `language` (default Turkish, "tr"), keeping official English terms. Use `htmlBody` with a plain-text `body` alternative.
+- Write it in English unless `language` is set to another language (default "en"); official UK terms always stay in English. Use `htmlBody` with a plain-text `body` alternative.
 - Send it to `notify_email`.
-- Subject: `[UK Şirket] Haftalık mevzuat & vergi güncellemesi – <n> yenilik` (or `– değişiklik yok` for the heartbeat).
+- Subject: `[UK company] Weekly tax & compliance update – <n> new items` (or `– no changes` for the heartbeat).
 - Sections (omit any that are empty):
-  1. **Otomatik güncellenenler** (applied automatically): each rate or text change, old → new, effective date, source link.
-  2. **Sizi etkileyen yenilikler** (news that affects you): one or two sentences each on what it means for the company, plus what to do. Link to the source.
-  3. **İncelemeniz gerekenler** (needs your review): uncertain items that were not applied.
-  4. **Yaklaşan / geciken son tarihler** (upcoming / overdue deadlines), per company.
-  5. **E-postalarınızdan (mail-watch, son 7 gün)** (from your email, past week): alerts first (suspected phishing clearly labelled "do not act"), then the open actions from INDEX.md, then a short list of the knowledge changes (topic — what changed). For details, point to `/uk-company:advisor` ("şirket bilgilerimi göster") or `ukco knowledge index`.
+  1. **Applied automatically**: each rate or text change, old → new, effective date, source link.
+  2. **News that affects you**: one or two sentences each on what it means for the company, plus what to do. Link to the source.
+  3. **Needs your review**: uncertain items that were not applied.
+  4. **Upcoming / overdue deadlines**, per company.
+  5. **From your email (mail-watch, past 7 days)**: alerts first (suspected phishing clearly labelled "do not act"), then the open actions from INDEX.md, then a short list of the knowledge changes (topic — what changed). For details, point to `/uk-company:advisor` ("show my company knowledge") or `ukco knowledge index`.
   6. A footer with: the job run time, the number of sources checked, any fetch errors, and the plugin version.
 
 Never put secrets, API keys or bank details in the email.
@@ -189,3 +190,13 @@ $UKCO config --set plugin_source_dir=$REPO     # so rates-set writes $REPO/data/
   3. Otherwise `git add -A .ukco-updates data skills scripts .claude-plugin` (never `.ukco-updates/last-fetch.json`), commit `Weekly UK update <YYYY-MM-DD>: <n> changes, <m> items`, and push the branch.
   4. Open the PR with `gh api repos/{owner}/{repo}/pulls -f title=... -f head=<branch> -f base=<default> -F body=@<digest file>`, title `Weekly UK update <YYYY-MM-DD>: <short summary>`. If the PR already existed, prepend the new digest to its body with `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@...` and keep the earlier weeks below it. Then add the repo owner as assignee.
   5. Never merge the PR, never push to the default branch.
+
+## Cloud digest mode (plugin users, scheduled cloud run)
+
+For users who installed the plugin and want their own weekly briefing without a computer that stays on. The plugin's figures and rules themselves are kept current by the maintainer's cloud PR run; users get them with `claude plugin marketplace update uk-company-marketplace` (or marketplace auto-update). This mode only reports.
+
+- No saved state: fetch with `$UKCO updates fetch --since-days 7 --json` (only items and pages updated in the last 7 days; nothing is written to disk). Skip `updates commit`.
+- Do steps 2 and 3 as usual, but **do not run `rates-set` or edit any file**. List any figure that differs from `$UKCO rates` under "Needs your review" with the official link; the maintainer's run applies it.
+- Company impact: use the company profile (`$UKCO profile`, or the details given in the prompt: year end, VAT registered or not, payroll or not, directors' residence) and say for each relevant item what the company must do and by when.
+- Step 6: send the email as in local mode (English by default) to the `notify_email` given in the prompt or config, including the upcoming deadlines if a deadline source is available (see the `reminders` skill). If no mail tool is available, print the digest and `UKCO_FAILED: mail connector missing`.
+- The cloud environment must allow `www.gov.uk`, `www.legislation.gov.uk`, `companieshouse.blog.gov.uk` and `assets.publishing.service.gov.uk`. If every source fails with a network error, say so in one line and stop.

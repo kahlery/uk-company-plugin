@@ -1219,7 +1219,11 @@ def cmd_updates(a):
 
     # fetch
     src = json.loads((ROOT / "data" / "sources.json").read_text())
+    stateless = bool(getattr(a, "since_days", None))
+    if stateless:  # cloud digest mode: no saved state, report only what changed in the last N days
+        state = {"pages": {}, "seen": [], "pending": None}
     first_run = not state["pages"] and not state["seen"]
+    window_days = a.since_days if stateless else 14
     seen = set(state["seen"])
     out = {"run_at": dt.datetime.now().isoformat(timespec="seconds"), "first_run": first_run,
            "page_changes": [], "new_items": [], "errors": []}
@@ -1243,7 +1247,7 @@ def cmd_updates(a):
         notes = [h for h in hist if h.get("public_timestamp", "") > since] if since else hist[:1]
         if prev is None and not pg.get("watch_appearance"):
             # baseline only; report if it changed in the last 14 days
-            if upd[:10] < (TODAY - dt.timedelta(days=14)).isoformat():
+            if upd[:10] < (TODAY - dt.timedelta(days=window_days)).isoformat():
                 continue
         out["page_changes"].append({
             "path": path, "url": f"https://www.gov.uk/{path}", "title": d.get("title"), "area": pg.get("area"),
@@ -1264,12 +1268,13 @@ def cmd_updates(a):
             if key in seen:
                 continue
             pend["seen"].append(key); seen.add(key)
-            if first_run and it["date"][:10] < (TODAY - dt.timedelta(days=14)).isoformat():
+            if first_run and it["date"][:10] < (TODAY - dt.timedelta(days=window_days)).isoformat():
                 continue
             out["new_items"].append({**it, "feed": fd["name"], "area": fd["area"]})
-    state["pending"] = pend
-    state["last_run"] = out["run_at"]
-    state_p.write_text(json.dumps(state, indent=1))
+    if not stateless:
+        state["pending"] = pend
+        state["last_run"] = out["run_at"]
+        state_p.write_text(json.dumps(state, indent=1))
     (UPD / "last-fetch.json").write_text(json.dumps(out, indent=2, ensure_ascii=False))
     if a.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
@@ -1288,7 +1293,7 @@ def recent_update_note(days=7) -> str:
 # With an account (device-flow sign-in) and a company verified through the official Companies House OAuth,
 # the server is the source of truth for the profile, knowledge, mail-watch state/log and alerts. ~/.ukco keeps
 # a read cache (fast hook, offline), the credentials fallback file, and local-only data (ledger).
-VERSION = "0.4.2"
+VERSION = "0.5.1"
 DEFAULT_SERVER_URL = "https://ukco.169-58-181-191.sslip.io"
 KEYCHAIN_SERVICE = os.environ.get("UKCO_KEYCHAIN_SERVICE", "ukco")  # override only for tests
 SETUP_HINT = "not connected to ukco service — run /uk-company:setup"
@@ -3016,6 +3021,8 @@ def main(argv=None):
 
     s = sp.add_parser("updates", help="watch official GOV.UK sources for changes")
     s.add_argument("action", choices=["fetch", "commit", "status"]); s.add_argument("--json", action="store_true")
+    s.add_argument("--since-days", dest="since_days", type=int,
+                   help="fetch without saved state: report only items/pages updated in the last N days (cloud runs)")
     s.set_defaults(fn=cmd_updates)
 
     s = sp.add_parser("knowledge", help="compact company knowledge built from email (INDEX.md + topic files)")

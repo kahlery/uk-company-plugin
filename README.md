@@ -1,6 +1,58 @@
+<p align="center"><img src="assets/logo.svg" alt="uk-company logo" width="128" height="128"></p>
+
 # uk-company: a Claude Code plugin for UK limited companies
 
 A "virtual accountant" plugin for UK limited companies. It covers bookkeeping, annual accounts, corporation tax, VAT, payroll, dividends, director tax and Companies House filings. It also tracks every deadline and adds them to Apple, Google or Outlook calendars.
+
+## How it works
+
+```mermaid
+flowchart TD
+    U([You ask a question<br/>or run /uk-company:...])
+
+    subgraph CC [Claude Code session]
+        direction TB
+        L["1 · Load plugin<br/>skill descriptions in context"]
+        H["2 · SessionStart hook<br/>overdue and next-30-day deadlines"]
+        S["3 · Matching skill loads<br/>skills/&lt;name&gt;/SKILL.md"]
+        CLI["4 · scripts/ukco.py<br/>tax, deadlines, ledger, .ics"]
+        L --> H --> S -->|runs| CLI
+    end
+
+    U --> L
+    S --> A([Answer, filing steps,<br/>documents, reminders])
+
+    R[(data/rates.json<br/>official rates)]
+    K[(5 · Company memory<br/>ukco service or ~/.ukco)]
+    CLI -->|reads| R
+    CLI <-->|profile| K
+    CLI -->|.ics| CAL[Apple / Google / Outlook calendar]
+
+    subgraph JOBS [Scheduled jobs: your computer or Claude cloud]
+        direction LR
+        D["Daily reminders<br/>skills/reminders"]
+        W["Weekly update<br/>skills/weekly-update"]
+        M["Hourly mail-watch<br/>skills/mail-watch"]
+    end
+
+    K -->|deadlines| D
+    CAL -->|deadlines| D
+    GOV[GOV.UK, HMRC, Treasury,<br/>Companies House, legislation.gov.uk] -->|feeds| W
+    GM[Gmail: official letters] -->|read-only| M
+
+    D -->|email at 30/14/7/3/1/0 days| MAIL([Your inbox])
+    W -->|digest email or pull request| MAIL
+    W -->|official figures only| R
+    M -->|facts and open actions| K
+```
+
+1. **Load:** Claude Code installs the plugin and keeps only each skill's one-line description in context.
+2. **Hook:** at session start, a hook prints what is overdue or due in the next 30 days.
+3. **Skill:** your question is matched to a skill (e.g. `vat`, `corporation-tax`); its SKILL.md tells Claude the rules, what to ask and which commands to run. `advisor` routes general questions.
+4. **Script:** numbers never come from memory: `ukco.py` computes them from `data/rates.json`.
+5. **Memory:** the company profile and knowledge live on the ukco service after Companies House authorisation, or locally in `~/.ukco`.
+
+The **daily reminders** email you before every deadline, the **weekly update** keeps rates and rules current from official sources only (locally with an email digest, or in the cloud as a pull request), and the **mail-watch** turns official letters in your inbox into facts and open actions.
 
 ## Installation
 
@@ -50,6 +102,8 @@ export COMPANIES_HOUSE_API_KEY=xxxx   # https://developer.company-information.se
 | `/uk-company:director-tax` | Salary vs dividend optimisation, Self Assessment |
 | `/uk-company:dividends` | Distributable reserves check, board minutes and dividend vouchers |
 | `/uk-company:companies-house` | Confirmation statement, identity verification, changes |
+| `/uk-company:automations` | Turn on daily deadline reminder emails and the weekly update digest (on your computer or as Claude cloud scheduled tasks) |
+| `/uk-company:reminders` | The daily reminder job itself (runs unattended) |
 
 ## Automatic reminders
 
@@ -58,6 +112,18 @@ export COMPANIES_HOUSE_API_KEY=xxxx   # https://developer.company-information.se
   - **Apple Calendar:** `open file.ics`. If imported into an iCloud calendar, it syncs to the iPhone.
   - **Google Calendar:** if the Google Calendar connector is attached, Claude adds the events directly. Otherwise import the file via Settings → Import.
   - **Outlook:** Add calendar → Upload from file.
+
+## Deadline reminder emails
+
+Every day the `reminders` job looks at the company's deadlines (from `ukco deadlines` or a Google Calendar you name) and sends **one email** when something is **30, 14, 7, 3 or 1 day away, or due today**, with what to file or pay, where, and the penalty for missing it. Emails are in English by default.
+
+Run `/uk-company:automations` to turn it on, either on your computer or as a Claude Code cloud scheduled task (no computer needed). Locally:
+
+```bash
+python3 scripts/ukco.py config --set notify_email=you@example.com reminder_calendar="My Company Ltd"
+bash scripts/schedule-reminders.sh install 8      # every day 08:00
+bash scripts/schedule-reminders.sh run-now        # test once
+```
 
 ## Weekly self-update and email alerts
 
@@ -70,7 +136,7 @@ Like a real accountant, the plugin keeps itself up to date.
 - If it cannot run (for example, no mail connector), it shows a macOS notification.
 
 ```bash
-python3 scripts/ukco.py config --set notify_email=you@example.com language=tr plugin_source_dir=$PWD
+python3 scripts/ukco.py config --set notify_email=you@example.com language=en plugin_source_dir=$PWD
 bash scripts/schedule-weekly.sh install 1 8     # Monday 08:00
 bash scripts/schedule-weekly.sh run-now         # run once now
 bash scripts/schedule-weekly.sh status          # status and latest logs

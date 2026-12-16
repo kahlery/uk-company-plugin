@@ -27,7 +27,7 @@ The Gmail tools `mcp__claude_ai_Gmail__search_threads` and `mcp__claude_ai_Gmail
 
 ```bash
 $UKCO mailwatch state      # mode (server|local), search_after (YYYY/MM/DD), first_run, company {name,number,ard} or null, knowledge_dir
-$UKCO config               # language (default tr)
+$UKCO config               # language (default en)
 $UKCO knowledge index      # refreshes <knowledge_dir>/INDEX.md from the service and prints it
 $UKCO knowledge show identifiers   # same for identifiers.md (an error just means it does not exist yet)
 ```
