@@ -17,14 +17,14 @@
 			? [
 					{ href: '/dashboard', label: 'Home', icon: 'home' },
 					{ href: '/knowledge', label: 'Knowledge', icon: 'menu_book' },
-					...(!data.workspace?.cloud ? [{ href: '/local', label: 'This computer', icon: 'computer' }] : []),
+					...(!data.workspace?.cloud ? [{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer' }] : []),
 					{ href: '/workspace', label: 'Workspace', icon: 'groups', also: ['/invite'] },
 					{ href: '/account', label: 'Account', icon: 'account_circle', also: ['/pricing', '/billing', '/device'] }
 				]
 			: [
 					{ href: '/', label: 'Home', icon: 'home' },
 					{ href: '/pricing', label: 'Plans', icon: 'sell' },
-					{ href: '/local', label: 'This computer', icon: 'computer' },
+					{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer' },
 					{ href: '/sign-in', label: 'Sign in', icon: 'login', also: ['/create-account'], phoneOnly: true }
 				]
 	);
@@ -37,7 +37,7 @@
 		{#each nav as item (item.href)}
 			{@const on = current(item.href, item.also)}
 			<li class:phone-only={item.phoneOnly}>
-				<a href={item.href} class="rail-item" aria-current={on}><span class="rail-indicator"><Icon name={item.icon} filled={!!on} /></span><span class="rail-label">{item.label}</span></a>
+				<a href={item.href} class="rail-item" aria-current={on}><span class="rail-indicator"><Icon name={item.icon} filled={!!on} /></span><span class="rail-label">{#if item.short}<span class="label-long">{item.label}</span><span class="label-short" aria-hidden="true">{item.short}</span>{:else}{item.label}{/if}</span></a>
 			</li>
 		{/each}
 	</ul>
@@ -66,7 +66,7 @@
 	<main id="main-content" class:wide>
 		{@render children()}
 	</main>
-	<footer class="site-footer">
+	<footer class="site-footer" class:wide>
 		<div class="footer-inner">
 			<nav class="footer-nav" aria-label="Footer">
 				<div>

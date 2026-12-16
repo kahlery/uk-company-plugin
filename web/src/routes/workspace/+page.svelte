@@ -225,7 +225,8 @@
 <Dialog bind:open={inviteOpen} title={created ? 'Invite link created' : 'Invite someone'} icon={created ? 'check_circle' : 'person_add'} onclose={() => (created = null)}>
 	{#if created}
 		<p>Copy the link and send it to {created.label ? created.label : 'the person'} yourself. It works once and expires on <strong>{dateLong(created.expires_at)}</strong>.</p>
-		<div class="command"><code>{created.link}</code><CopyButton text={created.link} label="Copy the invite link" /></div>
+		<label class="visually-hidden" for="invite-link">Invite link</label>
+		<textarea class="link-field" id="invite-link" readonly rows="2" spellcheck="false" value={created.link} onfocus={(e) => e.currentTarget.select()}></textarea>
 		<p class="small"><strong>This is the only time the full link is shown.</strong> It is not stored, so copy it now. If it gets lost, revoke it and create another.</p>
 	{:else}
 		{#if dialogError}<div class="error-summary" role="alert"><p>{dialogError}</p></div>{/if}
@@ -240,7 +241,7 @@
 	{/if}
 	{#snippet actions()}
 		{#if created}
-			<CopyButton text={created.link} label="Copy link" copiedLabel="Link copied" variant="tonal" />
+			<CopyButton text={created.link} label="Copy link" copiedLabel="Copied" variant="tonal" />
 			<button type="button" class="button" onclick={() => (inviteOpen = false)}>Done</button>
 		{:else}
 			<a class="button text" href="/workspace" onclick={(e) => { e.preventDefault(); inviteOpen = false; }}>Cancel</a>
