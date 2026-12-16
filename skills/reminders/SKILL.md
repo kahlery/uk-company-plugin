@@ -27,7 +27,6 @@ Use every source that is available and merge them. Two items are the same deadli
 **A. ukco deadlines**, for each company in the store (`$UKCO companies`; use `--company <slug>`):
 
 ```bash
-$UKCO sync pull --quiet                                          # harmless in local mode
 $UKCO --company <slug> deadlines --days 31 --overdue-days 7 --json --no-bookkeeping
 ```
 

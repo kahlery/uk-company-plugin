@@ -39,7 +39,7 @@ flowchart TD
     S --> A([Answer, filing steps,<br/>documents, reminders])
 
     R[(data/rates.json<br/>official rates)]
-    K[(5 · Company memory<br/>ukco service or ~/.ukco)]
+    K[(5 · Company memory<br/>~/.ukco, one folder per company)]
     CLI -->|reads| R
     CLI <-->|profile| K
     CLI -->|.ics| CAL[Apple / Google / Outlook calendar]
@@ -66,7 +66,7 @@ flowchart TD
 2. **Hook:** at session start, a hook prints what is overdue or due in the next 30 days.
 3. **Skill:** your question is matched to a skill (e.g. `vat`, `corporation-tax`); its SKILL.md tells Claude the rules, what to ask and which commands to run. `advisor` routes general questions.
 4. **Script:** numbers never come from memory: `ukco.py` computes them from `data/rates.json`.
-5. **Memory:** the company profile and knowledge live on the ukco service after Companies House authorisation, or locally in `~/.ukco`.
+5. **Memory:** the company profile and knowledge live locally in `~/.ukco` (or any `UKCO_HOME`), one folder per company.
 
 The **daily reminders** email you before every deadline, the **weekly update** keeps rates and rules current from official sources only (locally with an email digest, or in the cloud as a pull request), and the **mail-watch** turns official letters in your inbox into facts and open actions.
 
@@ -89,13 +89,11 @@ Requirements:
 
 Tell Claude: **"UK şirketimi kur, şirket numaram 12345678"** ("set up my UK company, company number 12345678"), or run `/uk-company:setup`. Setup walks you through:
 
-1. **Sign in to the ukco service** (a short code you approve in the browser).
-2. **Authorise your company with Companies House** (the official Companies House sign-in; you need the company's 6-character *authentication code*, which Companies House posted to the registered office and which can be re-requested through WebFiling). Only after this does the service store anything for the company.
-3. **Optionally connect HMRC** (the official HMRC sign-in).
-4. **Upload anything collected before setup** (`ukco knowledge push`).
-5. The company profile, deadlines, calendar reminders, the weekly update and the hourly mail-watch.
+1. The company profile (from Companies House or your answers) and its deadlines.
+2. Calendar reminders.
+3. The weekly update and the hourly mail-watch.
 
-If you skip signing in, or the service has not enabled a provider yet, everything still works in *local mode*: data stays in `~/.ukco` and commands print `not connected to ukco service — run /uk-company:setup`.
+Everything is stored locally in `~/.ukco` (see [Data](#data)). If the hourly mail-watch ran before setup, setup moves what it found under the company (`ukco knowledge adopt`).
 
 If you have a free Companies House API key, all the dates are pulled automatically:
 
@@ -108,7 +106,7 @@ export COMPANIES_HOUSE_API_KEY=xxxx   # https://developer.company-information.se
 | Command | What it does |
 |---|---|
 | `/uk-company:advisor` | General accountant: questions, health check, routing |
-| `/uk-company:setup` | Sign in, authorise the company (Companies House / HMRC), company profile |
+| `/uk-company:setup` | Company profile, deadlines, calendar and automations |
 | `/uk-company:deadlines` | All deadlines and reminders; **Apple / Google / Outlook calendar** |
 | `/uk-company:bookkeeping` | Bank CSV import, categorisation, P&L, director's loan |
 | `/uk-company:accounts` | Year-end micro-entity / small accounts and Companies House filing |
@@ -136,7 +134,7 @@ The plugin is a product for any number of UK companies, so it keeps two kinds of
 | | Where it lives | Who changes it |
 |---|---|---|
 | **Shared knowledge**: tax rates, thresholds, filing rules, procedures | this repo: `data/rates.json`, `skills/*` | the weekly update (official sources only), via a reviewed pull request; every user gets it by updating the plugin |
-| **Company knowledge**: profile, deadlines, ledger, facts from email, what each change means for the company | **your own store**: `~/.ukco` (or any `UKCO_HOME`), synced to your ukco account when signed in | your own Claude: setup, bookkeeping, mail-watch and the weekly update's per-company step |
+| **Company knowledge**: profile, deadlines, ledger, facts from email, what each change means for the company | **your own store**: `~/.ukco` (or any `UKCO_HOME`), on your own machine or a private folder you choose | your own Claude: setup, bookkeeping, mail-watch and the weekly update's per-company step |
 
 No company data is ever written to this repo. Each user's store holds one folder per company, so several companies never mix:
 
@@ -152,7 +150,7 @@ No company data is ever written to this repo. Each user's store holds one folder
 
 Every week the update checks **each registered company** (`ukco.py companies`, `ukco.py watch-profiles`), writes that company's notes, updates its knowledge and open actions, and emails one summary with a section per company.
 
-In Claude Code cloud sessions the container is temporary, so point `UKCO_HOME` at a persistent private folder (for example a Claude project's shared files folder) or sign in to the ukco service.
+In Claude Code cloud sessions the container is temporary, so point `UKCO_HOME` at a persistent private folder (for example a Claude project's shared files folder).
 
 ## Emails
 
@@ -204,12 +202,12 @@ A weekly Claude Code cloud schedule can run the same job against this repo inste
 Every hour, `scripts/mailwatch-run.sh` runs a short headless `claude -p` session (on **Haiku**) with the [`mail-watch`](skills/mail-watch/SKILL.md) skill.
 
 - **What it reads:** Gmail, through the claude.ai Gmail connector, **read-only** (`search_threads`, `get_thread`, `get_message`). It searches since the last check (with a 3-hour overlap; the first run covers the last 30 days) for mail from HMRC, Companies House, GOV.UK Notify / One Login, and for messages mentioning Corporation Tax, VAT, PAYE, the confirmation statement, Self Assessment / UTR, pensions / auto-enrolment, your bank / accounting / payroll providers, and your company's name and numbers. It only opens the body of messages that look relevant.
-- **What it stores** (on the ukco service once the company is authorised, see [Account & data](#account--data); cached in `~/.ukco/companies/<slug>/knowledge/`; never in this repo):
+- **What it stores** (locally in `~/.ukco/companies/<slug>/knowledge/`, see [Data](#data); never in this repo):
   - `INDEX`: a short index (≤ 40 lines): one line per topic with its current status, plus up to 10 open actions with due dates. This is the only file Claude loads routinely, so context stays small.
   - topic files (`hmrc-ct.md`, `hmrc-vat.md`, `hmrc-paye.md`, `hmrc-self-assessment.md`, `companies-house.md`, `bank.md`, `accountant-and-advisers.md`, `identifiers.md`, `other.md`): the *current* facts (overwritten, not appended) plus a History capped at 15 lines. Claude opens one only when your question touches that topic.
   - the mail log: one entry per processed message (id, date, sender, subject, topic, action); never loaded into context.
   - mail-watch state (last check, seen message ids) and alerts (urgent items). Run logs stay on the Mac (`~/.ukco/mailwatch/logs/`, last 48 runs).
-  - Before setup (not signed in / no company yet), all of this is kept only in `~/.ukco` (`~/.ukco/knowledge/` holds any identifiers found: CRN, UTR, VAT number, PAYE reference, ARD). `/uk-company:setup` uses them and uploads them with `ukco knowledge push`.
+  - Before setup (no company yet), this is kept in `~/.ukco/knowledge/` (any identifiers found: CRN, UTR, VAT number, PAYE reference, ARD). `/uk-company:setup` uses them and moves them under the company with `ukco knowledge adopt`.
 - **Alerts:** penalties, strike-off notices, compliance checks, overdue payments, deadlines ≤ 7 days and suspected phishing raise a macOS notification and appear at the start of the next Claude Code session (`ukco mailwatch alerts` lists them, `ukco mailwatch ack` clears them).
 - **It never sends email.** The run has no send / reply / forward / draft tools and no web access. Its findings reach your inbox through the weekly digest.
 - **Cost:** 24 headless runs a day on Haiku. A run with nothing new is a few searches and stops early.
@@ -219,7 +217,7 @@ bash scripts/schedule-mailwatch.sh install      # hourly (launchd StartInterval 
 bash scripts/schedule-mailwatch.sh run-now      # run once now
 bash scripts/schedule-mailwatch.sh status
 bash scripts/schedule-mailwatch.sh uninstall
-ukco knowledge index | list | show companies-house | status | put | pull | push
+ukco knowledge index | list | show companies-house | status | adopt
 ukco mailwatch state | alerts | ack
 ```
 
@@ -241,42 +239,21 @@ ukco ledger import statement.csv && ukco ledger report --from 2026-04-01 --to 20
 ukco rates
 ```
 
-Local files live in `~/.ukco/` (override with `UKCO_HOME`): the cache of your service data, the bookkeeping ledger and other local-only items. Multiple companies are supported: `ukco companies --use <slug>`.
+Local files live in `~/.ukco/` (override with `UKCO_HOME`): one folder per company (profile, knowledge, mail-watch state) plus the bookkeeping ledger. Multiple companies are supported: `ukco companies --use <slug>`.
 
-```bash
-ukco login | logout | whoami
-ukco company add <number> | wait | connect companies-house|hmrc | status
-ukco sync pull | push | status
-```
+## Data
 
-## Account & data
-
-From version 0.4 the plugin is the client of the hosted **ukco service** (`https://ukco.169-58-181-191.sslip.io` by default; set `server_url` with `ukco config --set server_url=...` or the `UKCO_SERVER_URL` environment variable).
-
-**What is stored on the service** (per company, only after you authorise the company with Companies House):
+All company data is stored **locally**, in `~/.ukco` (override with `UKCO_HOME`), one folder per company under `companies/<slug>/`:
 - the company profile (name, number, dates, VAT/PAYE settings, directors' names, deadlines you marked done);
-- the company knowledge built by mail-watch (INDEX and topic files: current facts, due dates, references such as UTR / VAT number / PAYE reference, short history lines);
-- the mail-watch log (message id, date, sender address, subject, topic, action), the ids of messages already processed and the time of the last check;
-- mail-watch alerts and whether you acknowledged them;
-- your account (email address) and the Companies House / HMRC connection status. The Companies House and HMRC sign-ins are done on their own sites; your passwords and the company authentication code are never seen by the plugin.
+- the company knowledge built by mail-watch and the weekly update (INDEX and topic files: current facts, due dates, references such as UTR / VAT number / PAYE reference, short history lines);
+- the mail-watch log (message id, date, sender address, subject, topic, action), the ids of messages already processed, the time of the last check and alerts;
+- the bookkeeping ledger and categorisation rules, generated documents (accounts, dividend paperwork, registers, `.ics` files), the weekly-update state and logs.
 
-**What stays on your Mac:** the bookkeeping ledger and categorisation rules, generated documents (accounts, dividend paperwork, registers, `.ics` files), the weekly-update state and logs, mail-watch run logs, and a cache of the service data (`~/.ukco/companies/<slug>/`) so the session-start reminder works instantly and offline. Email bodies are never stored anywhere.
+Nothing is uploaded to any server run by the plugin. Email bodies, links, passwords, one-time codes, card numbers and full bank account numbers are never stored.
 
-**Where:** the service is operated by the plugin's publisher on a server in the UK/EU. Data is sent over HTTPS only.
+**Deleting data:** `ukco knowledge delete <topic>` deletes a knowledge topic; deleting `~/.ukco/companies/<slug>/` removes a company; deleting `~/.ukco` removes everything. Uninstall the scheduled jobs with `bash scripts/schedule-mailwatch.sh uninstall`, `bash scripts/schedule-weekly.sh uninstall` and `bash scripts/schedule-reminders.sh uninstall`.
 
-**Sign-in flow:**
-1. `ukco login` (device flow): the plugin shows a short code and opens the service's sign-in page; you approve it in the browser. The tokens are stored in the **macOS Keychain** (item `ukco`, account = the server URL), or on Linux in `~/.ukco/credentials.json` (mode 600). Access tokens are refreshed automatically and never printed.
-2. `ukco company add <number>`: registers the company on your account and opens the **official Companies House** authorisation page (OAuth). You sign in to Companies House and enter the company's **authentication code**. The service only gives access to the company's data after Companies House confirms it.
-3. Optional: `ukco company connect hmrc` opens the **official HMRC** authorisation page (Government Gateway). Until the service has HMRC production credentials this uses the HMRC sandbox.
-
-**Conflicts:** the service is the source of truth. If something changed on the service since your copy was synced (another device, a colleague), the plugin does not overwrite it: it keeps the server copy, saves yours in `~/.ukco/companies/<slug>/conflicts/` and tells you.
-
-**Signing out and deleting data:**
-- `ukco logout` signs out and removes the stored tokens; `ukco logout --purge-cache` also deletes the cached company data from this Mac. Removing `~/.ukco` deletes all local data.
-- `ukco knowledge delete <topic>` deletes a knowledge topic from the service.
-- To delete your account and all data held for your companies on the service, contact the service operator (see the service website). Uninstall the scheduled jobs with `bash scripts/schedule-mailwatch.sh uninstall` and `bash scripts/schedule-weekly.sh uninstall`.
-
-**Privacy:** company data is only accessible to account members whose authority over the company was confirmed by Companies House. The plugin uploads only the minimal facts described above; it never uploads email bodies, links, passwords, one-time codes, card numbers or full bank account numbers.
+Versions 0.4 to 0.6 could also keep this data on an optional hosted service. That was removed in 0.7.0; the code is in the git history.
 
 ## Limits
 

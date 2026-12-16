@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up or update a UK limited company - sign in to the ukco service, authorise the company with Companies House (and optionally HMRC), upload knowledge collected earlier, then build the profile, deadlines, calendar, weekly update and mail-watch. Use when the user first installs the plugin, mentions a new company, gives a company number, or says their VAT/PAYE/year-end details changed.
+description: Set up or update a UK limited company - build the profile, deadlines, calendar, weekly update and mail-watch. Use when the user first installs the plugin, mentions a new company, gives a company number, or says their VAT/PAYE/year-end details changed.
 ---
 
 # UK company setup
@@ -12,46 +12,19 @@ UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"
 ```
 
 (If `CLAUDE_PLUGIN_ROOT` is empty, the script is at `../../scripts/ukco.py` relative to this skill's base directory.)
-The company profile, knowledge, mail-watch state and alerts are stored on the **ukco service** (the source of truth) once the user is signed in and the company is authorised; `~/.ukco/` keeps a cache, local-only data (the bookkeeping ledger) and, on Linux, the sign-in. Several companies are supported; `$UKCO companies` lists them and `--company <slug>` / `companies --use <slug>` switches.
+The company profile, knowledge, mail-watch state, alerts and the bookkeeping ledger are stored locally in `$UKCO_HOME` (default `~/.ukco/`), one folder per company. Several companies are supported; `$UKCO companies` lists them and `--company <slug>` / `companies --use <slug>` switches.
 
 Always reply in the user's language (Turkish if they write Turkish), but keep official UK terms in English (e.g. "Confirmation Statement", "CT600", "authentication code") so they can find them on gov.uk.
 
-Never ask the user to paste passwords, tokens or the authentication code into the chat: every sign-in happens in their browser on the official site. Never use the API directly; always go through `$UKCO`.
+Never ask the user to paste passwords, tokens or the Companies House authentication code into the chat. Always go through `$UKCO`.
 
 ## Steps
 
-0. **Status and earlier knowledge.** Run `$UKCO whoami` and `$UKCO company status`. If the hourly mail-watch ran before setup, it kept identifiers in the unassigned store: run `$UKCO knowledge status`; if `unassigned_knowledge_exists` is true (or the dir is `~/.ukco/knowledge`), read `$UKCO knowledge show identifiers` and `$UKCO knowledge index`. That knowledge was collected from the owner's own mailbox, so it belongs to the owner's company. Use the company name, CRN, ARD, UTR, VAT number, PAYE reference and due dates there to pre-fill the questions below (confirm values marked `(unverified)`).
+0. **Status and earlier knowledge.** Run `$UKCO companies`. If the hourly mail-watch ran before setup, it kept identifiers in the unassigned store: run `$UKCO knowledge status`; if `unassigned_knowledge_exists` is true (or the dir is `~/.ukco/knowledge`), read `$UKCO knowledge show identifiers` and `$UKCO knowledge index`. That knowledge was collected from the owner's own mailbox, so it belongs to the owner's company. Use the company name, CRN, ARD, UTR, VAT number, PAYE reference and due dates there to pre-fill the questions below (confirm values marked `(unverified)`).
 
-1. **Sign in to the ukco service** (skip if `whoami` already shows the account). Two calls, so the user sees the code before you wait:
-   ```bash
-   $UKCO login --start                     # prints the URL + a short code and opens the browser
-   $UKCO login --wait --timeout 540        # Bash timeout 600000 ms; repeat once if it says "still waiting"
-   ```
-   Tell the user the code and the URL from the first call and ask them to approve the sign-in in the browser. The sign-in is stored in the macOS Keychain (Linux: `~/.ukco/credentials.json`, mode 600).
+1. **Where the data lives.** Everything is stored locally, one folder per company under `$UKCO_HOME/companies/<slug>/` (default `~/.ukco`). There is no account, sign-in or upload. In a Claude Code cloud session the container is temporary, so set `UKCO_HOME` to a persistent private folder (for example a Claude project's shared files folder) before step 5.
 
-2. **Add the company and authorise it with Companies House** (official Companies House sign-in, OAuth). This proves the user may act for the company; until it is done the service stores nothing for it.
-   - Explain first: they need the company's **authentication code** (6 characters). Companies House posted it to the registered office when the company was formed; if lost, a new one can be requested through Companies House WebFiling (it arrives by post in about 5 days). They sign in with their Companies House account and enter the code on the Companies House site, never in this chat.
-   ```bash
-   $UKCO company add <company number> --no-wait              # creates it on the service, opens the Companies House page
-   $UKCO --company <slug> company wait --timeout 540         # Bash timeout 600000 ms; polls until verified
-   ```
-   Use the slug the first call prints. If it says `still not verified`, ask whether they finished in the browser, then run `company wait` again, or `company connect companies-house --no-wait` for a fresh link.
-   - `company_claimed`: another ukco account already holds this company; tell the user to contact the service operator. Continue in local mode.
-   - `PROVIDER_NOT_CONFIGURED companies-house` (exit code 3): say plainly that **the service operator has not enabled the Companies House connection yet**, so the company stays in local mode (everything works, data stays on this Mac); continue with step 5 and offer to retry later.
-
-3. **Optional: connect HMRC** (official HMRC sign-in, OAuth; Government Gateway). Offer it; it lets the service read HMRC obligations. While the service only has HMRC *sandbox* credentials this is a test connection, so say so and do not rely on it for real figures.
-   ```bash
-   $UKCO --company <slug> company connect hmrc --no-wait
-   $UKCO --company <slug> company status                    # after they finish in the browser
-   ```
-   `PROVIDER_NOT_CONFIGURED hmrc`: the operator has not enabled HMRC yet; skip this step.
-
-4. **Upload knowledge collected before setup.** If step 0 found unassigned or local knowledge (or `company wait` said so):
-   ```bash
-   $UKCO --company <slug> knowledge push
-   ```
-   It moves `~/.ukco/knowledge/` under the company and uploads INDEX + topic files, the mail log, the seen-message ids and alerts. It is safe to run again. A `CONFLICT` line means the server already had a different copy of that topic: the server copy was kept and the local one saved under `conflicts/`; read both and merge with the user if it matters.
-   If the company stays in local mode (not signed in, or a provider is not enabled yet), run `$UKCO knowledge adopt` after step 5 instead; `knowledge push` can upload it later.
+2. **Knowledge collected before setup.** If step 0 found unassigned knowledge, run `$UKCO knowledge adopt` after step 5 to move it under the company.
 
 5. **Company profile.**
    - **Fastest path – Companies House API.** If the user has (or will get) a free API key from https://developer.company-information.service.gov.uk/ :
@@ -98,17 +71,15 @@ Never ask the user to paste passwords, tokens or the authentication code into th
    - **Daily deadline reminder emails.** Install them too (30, 14, 7, 3 and 1 day before each deadline, and on the day): `bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-reminders.sh install 8`.
    - If the user has no computer that stays on, or is in a Claude Code cloud session, use the `automations` skill instead: it sets up both jobs as Claude Code cloud scheduled tasks.
 
-10. **Hourly mail-watch (optional, recommended).** Offer to install it. Every hour it searches Gmail **read-only** for HMRC, Companies House, GOV.UK One Login, bank / accountant / payroll / pension mail and the company's name and numbers, then keeps a compact knowledge store (INDEX + topic files, stored on the ukco service once the company is authorised, cached in `~/.ukco/companies/<slug>/knowledge/`) and raises desktop alerts for urgent items (penalties, strike-off, enquiries, deadlines ≤ 7 days, suspected phishing). It never sends email; its findings go into the weekly digest. Cost: 24 short headless runs a day on Haiku (most runs find nothing new and stop early).
+10. **Hourly mail-watch (optional, recommended).** Offer to install it. Every hour it searches Gmail **read-only** for HMRC, Companies House, GOV.UK One Login, bank / accountant / payroll / pension mail and the company's name and numbers, then keeps a compact knowledge store (INDEX + topic files, stored in `~/.ukco/companies/<slug>/knowledge/`) and raises desktop alerts for urgent items (penalties, strike-off, enquiries, deadlines ≤ 7 days, suspected phishing). It never sends email; its findings go into the weekly digest. Cost: 24 short headless runs a day on Haiku (most runs find nothing new and stop early).
    ```bash
    bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-mailwatch.sh install      # hourly
    bash ${CLAUDE_PLUGIN_ROOT}/scripts/schedule-mailwatch.sh run-now      # first run scans the last 30 days
    ```
 
-## Account and data (if the user asks)
+## Data (if the user asks)
 
-- `$UKCO whoami`, `$UKCO company status`, `$UKCO sync status` show the account, the companies and what is not yet uploaded.
-- `$UKCO logout` signs out (add `--purge-cache` to delete the cached company knowledge from this Mac). The README section "Account & data" explains what the service stores and how to have it deleted.
-- Not signed in, or the company not authorised: everything keeps working in local mode, and commands print one line: "not connected to ukco service — run /uk-company:setup".
+- All data stays in `$UKCO_HOME` (default `~/.ukco`), one folder per company. `$UKCO companies` lists them and `$UKCO knowledge status` shows the knowledge folder. Deleting `~/.ukco/companies/<slug>/` removes a company; deleting `~/.ukco` removes everything.
 
 ## Honesty
 
