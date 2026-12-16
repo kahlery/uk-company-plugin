@@ -1150,6 +1150,166 @@ def cmd_rates_set(a):
           + ", ".join(str(t) for t in _rate_targets()) + ")")
 
 
+
+# ------------------------------------------------------------ email (HTML)
+# One consistent, colourful, email-client-safe layout (tables + inline CSS) for every email the plugin sends.
+TONES = {  # accent, soft background, text on soft
+    "red": ("#c0392b", "#fdecea", "#7f1d1d"), "amber": ("#d97706", "#fff4e0", "#7c4a03"),
+    "green": ("#1e8e5a", "#e6f6ee", "#14532d"), "blue": ("#1f3a68", "#e8eef8", "#1f3a68"),
+    "teal": ("#0f766e", "#e0f2f1", "#134e4a"), "grey": ("#5b6575", "#f1f3f6", "#374151"),
+}
+
+
+def _tone(name: str | None, default="blue"):
+    return TONES.get((name or default).lower(), TONES[default])
+
+
+def _esc(t) -> str:
+    import html as _h
+    return _h.escape(str(t if t is not None else ""), quote=True)
+
+
+def _safe_url(u: str) -> str:
+    u = (u or "").strip()
+    return _esc(u) if u.startswith(("https://", "http://", "mailto:")) else ""
+
+
+def render_email(spec: dict) -> tuple[str, str]:
+    """spec -> (html, text). Keys: company, title, subtitle, tone, summary[{label,value,tone}],
+    sections[{heading,tone,intro,items[{title,date,badge,badge_tone,body,bullets[],link,link_text}]}],
+    cta{text,url}, footer."""
+    acc, soft, ink = _tone(spec.get("tone"))
+    font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+    H, T = [], []
+    H.append(f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+             f'<title>{_esc(spec.get("title"))}</title></head>'
+             f'<body style="margin:0;padding:0;background:#eef1f5;font-family:{font};color:#1f2937;">'
+             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f5;padding:24px 0;">'
+             f'<tr><td align="center"><table role="presentation" width="640" cellpadding="0" cellspacing="0" '
+             f'style="max-width:640px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;'
+             f'box-shadow:0 2px 10px rgba(16,24,40,.08);">')
+    # header band
+    H.append(f'<tr><td style="background:{acc};background-image:linear-gradient(135deg,{acc},#12223f);padding:26px 32px;">'
+             f'<div style="font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:#f2c27a;font-weight:600;">'
+             f'{_esc(spec.get("company") or "uk-company")}</div>'
+             f'<div style="font-size:24px;line-height:1.3;font-weight:700;color:#ffffff;margin-top:6px;">{_esc(spec.get("title"))}</div>'
+             + (f'<div style="font-size:15px;color:#dbe4f0;margin-top:6px;">{_esc(spec.get("subtitle"))}</div>' if spec.get("subtitle") else "")
+             + '</td></tr>')
+    T += [str(spec.get("company") or "uk-company").upper(), str(spec.get("title") or "")]
+    if spec.get("subtitle"):
+        T.append(str(spec["subtitle"]))
+    T.append("")
+    # summary tiles
+    tiles = spec.get("summary") or []
+    if tiles:
+        w = int(100 / len(tiles))
+        cells = []
+        for t in tiles:
+            a, sft, ik = _tone(t.get("tone"), "blue")
+            cells.append(f'<td width="{w}%" style="padding:6px;"><div style="background:{sft};border-radius:10px;padding:14px 12px;'
+                         f'text-align:center;border-top:4px solid {a};"><div style="font-size:26px;font-weight:700;color:{a};">'
+                         f'{_esc(t.get("value"))}</div><div style="font-size:12px;color:{ik};margin-top:2px;">{_esc(t.get("label"))}</div></div></td>')
+            T.append(f"{t.get('label')}: {t.get('value')}")
+        H.append(f'<tr><td style="padding:18px 26px 4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">'
+                 f'<tr>{"".join(cells)}</tr></table></td></tr>')
+        T.append("")
+    # sections
+    for sec in spec.get("sections") or []:
+        a, sft, ik = _tone(sec.get("tone"))
+        H.append(f'<tr><td style="padding:18px 32px 4px;"><div style="font-size:17px;font-weight:700;color:{ik};'
+                 f'border-left:5px solid {a};padding-left:10px;">{_esc(sec.get("heading"))}</div>'
+                 + (f'<div style="font-size:14px;color:#4b5563;margin:8px 0 0 15px;">{_esc(sec.get("intro"))}</div>' if sec.get("intro") else "")
+                 + '</td></tr>')
+        T += [str(sec.get("heading") or "").upper(), "-" * min(len(str(sec.get("heading") or "")), 60)]
+        if sec.get("intro"):
+            T.append(str(sec["intro"]))
+        for it in sec.get("items") or []:
+            ba, bs, bi = _tone(it.get("badge_tone") or sec.get("tone"))
+            badge = (f'<span style="display:inline-block;background:{ba};color:#fff;font-size:12px;font-weight:700;'
+                     f'border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:middle;">{_esc(it.get("badge"))}</span>'
+                     if it.get("badge") else "")
+            date = (f'<div style="font-size:13px;color:{a};font-weight:600;margin-top:4px;">{_esc(it.get("date"))}</div>'
+                    if it.get("date") else "")
+            body = f'<div style="font-size:14px;line-height:1.55;color:#374151;margin-top:6px;">{_esc(it.get("body"))}</div>' if it.get("body") else ""
+            bullets = ""
+            if it.get("bullets"):
+                bullets = ('<ul style="margin:6px 0 0 18px;padding:0;font-size:14px;line-height:1.55;color:#374151;">'
+                           + "".join(f"<li>{_esc(b)}</li>" for b in it["bullets"]) + "</ul>")
+            url = _safe_url(it.get("link"))
+            link = (f'<div style="margin-top:8px;"><a href="{url}" style="color:{a};font-weight:600;font-size:14px;'
+                    f'text-decoration:none;">{_esc(it.get("link_text") or "Open source")} &rarr;</a></div>' if url else "")
+            H.append(f'<tr><td style="padding:10px 32px 0;"><div style="background:{sft};border-radius:10px;padding:14px 16px;">'
+                     f'<div style="font-size:15px;font-weight:700;color:#111827;">{_esc(it.get("title"))}{badge}</div>'
+                     f'{date}{body}{bullets}{link}</div></td></tr>')
+            line = f"* {it.get('title')}" + (f" [{it.get('badge')}]" if it.get("badge") else "")
+            T.append(line)
+            for k in ("date", "body"):
+                if it.get(k):
+                    T.append(f"  {it[k]}")
+            for b in it.get("bullets") or []:
+                T.append(f"  - {b}")
+            if url:
+                T.append(f"  {it.get('link')}")
+        T.append("")
+    cta = spec.get("cta") or {}
+    if _safe_url(cta.get("url")):
+        H.append(f'<tr><td align="center" style="padding:24px 32px 6px;"><a href="{_safe_url(cta["url"])}" '
+                 f'style="display:inline-block;background:#f2a93b;color:#12223f;font-weight:700;font-size:15px;'
+                 f'padding:12px 26px;border-radius:8px;text-decoration:none;">{_esc(cta.get("text") or "Open")}</a></td></tr>')
+        T += [f"{cta.get('text') or 'Open'}: {cta['url']}", ""]
+    foot = spec.get("footer") or "Sent by the uk-company plugin."
+    H.append(f'<tr><td style="padding:22px 32px 26px;"><div style="border-top:1px solid #e5e7eb;padding-top:14px;font-size:12px;'
+             f'line-height:1.5;color:#6b7280;">{_esc(foot)}</div></td></tr></table></td></tr></table></body></html>')
+    T.append(str(foot))
+    return "".join(H), "\n".join(T)
+
+
+def cmd_email_html(a):
+    spec = json.loads(Path(a.spec).read_text() if a.spec != "-" else sys.stdin.read())
+    html, text = render_email(spec)
+    if a.out:
+        Path(a.out).write_text(html)
+    if a.text_out:
+        Path(a.text_out).write_text(text)
+    if not a.out and not a.text_out:
+        print(json.dumps({"html": html, "text": text}, ensure_ascii=False))
+    else:
+        print(f"html: {a.out or '-'}  text: {a.text_out or '-'}")
+
+
+
+# ------------------------------------------------------- watch profiles
+def watch_profiles() -> list[dict]:
+    """Per-company facts the weekly update checks news against. One folder per company:
+    <plugin>/companies/<slug>/watch-profile.json (maintainer cloud runs; public facts only) and
+    $UKCO_HOME/companies/<slug>/watch-profile.json; otherwise derived from that company's profile.json."""
+    out, seen = [], set()
+    for base in (ROOT / "companies", HOME / "companies"):
+        if not base.exists():
+            continue
+        for d in sorted(x for x in base.iterdir() if x.is_dir()):
+            if d.name in seen:
+                continue
+            wp, prof = d / "watch-profile.json", d / "profile.json"
+            if wp.exists():
+                w = json.loads(wp.read_text())
+            elif prof.exists():
+                c = json.loads(prof.read_text())
+                w = {"name": c.get("name"), "company_number": c.get("number"),
+                     "accounting_year_end": c.get("ard"), "vat_registered": bool(c.get("vat_registered")),
+                     "payroll": "PAYE registered" if c.get("paye_registered") else "none",
+                     "sic": c.get("sic_codes") or c.get("sic") or [], "derived_from": "profile.json"}
+            else:
+                continue
+            w["slug"], w["_source"] = d.name, str(wp if wp.exists() else prof)
+            out.append(w); seen.add(d.name)
+    return out
+
+
+def cmd_watch_profiles(a):
+    print(json.dumps(watch_profiles(), indent=2, ensure_ascii=False, default=str))
+
+
 # --------------------------------------------------------------- updates
 UPD = Path(os.environ.get("UKCO_UPDATES_DIR") or HOME / "updates").expanduser()  # cloud runs keep state in the repo
 UA = "ukco-compliance-watch/1.0 (+https://www.gov.uk)"
@@ -1293,7 +1453,7 @@ def recent_update_note(days=7) -> str:
 # With an account (device-flow sign-in) and a company verified through the official Companies House OAuth,
 # the server is the source of truth for the profile, knowledge, mail-watch state/log and alerts. ~/.ukco keeps
 # a read cache (fast hook, offline), the credentials fallback file, and local-only data (ledger).
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 DEFAULT_SERVER_URL = "https://ukco.169-58-181-191.sslip.io"
 KEYCHAIN_SERVICE = os.environ.get("UKCO_KEYCHAIN_SERVICE", "ukco")  # override only for tests
 SETUP_HINT = "not connected to ukco service — run /uk-company:setup"
@@ -3018,6 +3178,14 @@ def main(argv=None):
     s.add_argument("path", help="dotted path, e.g. years.2026-27.dividend_tax.basic")
     s.add_argument("value", help="JSON value"); s.add_argument("--source", required=True); s.add_argument("--note")
     s.add_argument("--dry-run", action="store_true"); s.set_defaults(fn=cmd_rates_set)
+
+    s = sp.add_parser("watch-profiles", help="list each company's watch profile (one folder per company)")
+    s.set_defaults(fn=cmd_watch_profiles)
+
+    s = sp.add_parser("email-html", help="render a plugin email (reminders, weekly digest) from a JSON spec")
+    s.add_argument("spec", help="JSON spec file, or - for stdin (see render_email)")
+    s.add_argument("--out", help="write the HTML here"); s.add_argument("--text-out", dest="text_out", help="write plain text here")
+    s.set_defaults(fn=cmd_email_html)
 
     s = sp.add_parser("updates", help="watch official GOV.UK sources for changes")
     s.add_argument("action", choices=["fetch", "commit", "status"]); s.add_argument("--json", action="store_true")

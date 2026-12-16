@@ -106,7 +106,7 @@ Before editing a file, copy it to `UKCO_HOME/updates/backups/<YYYYMMDD>-<filenam
 
 ## 6. Digest and email
 
-Write `UKCO_HOME/updates/latest.md`. The SessionStart hook shows it to the user for 7 days. Also append it under a dated heading to `UKCO_HOME/updates/CHANGELOG.md`.
+Write `UKCO_HOME/updates/latest.md`, and each company's part (what affects it, what to do, by when) to that company's own folder: `UKCO_HOME/companies/<slug>/updates/<YYYY-MM-DD>.md`. The SessionStart hook shows it to the user for 7 days. Also append it under a dated heading to `UKCO_HOME/updates/CHANGELOG.md`.
 
 Also gather:
 - the company deadlines for each profile (`$UKCO companies`; `$UKCO --company <slug> deadlines --days 30 --json --no-bookkeeping`)
@@ -129,7 +129,12 @@ Also gather:
 Otherwise send nothing.
 
 Email requirements:
-- Write it in English unless `language` is set to another language (default "en"); official UK terms always stay in English. Use `htmlBody` with a plain-text `body` alternative.
+- Write it in English unless `language` is set to another language (default "en"); official UK terms always stay in English.
+- **Always use the plugin's email layout** (colourful, formatted, the same for every plugin email). Write a JSON spec and render it; never hand-write HTML:
+  ```bash
+  $UKCO email-html /tmp/weekly-email.json --out /tmp/weekly-email.html --text-out /tmp/weekly-email.txt
+  ```
+  Send the `.html` content as `htmlBody` and the `.txt` content as the plain-text `body`. See **Email spec** below.
 - Send it to `notify_email`.
 - Subject: `[UK company] Weekly tax & compliance update – <n> new items` (or `– no changes` for the heartbeat).
 - Sections (omit any that are empty):
@@ -141,6 +146,27 @@ Email requirements:
   6. A footer with: the job run time, the number of sources checked, any fetch errors, and the plugin version.
 
 Never put secrets, API keys or bank details in the email.
+
+### Email spec (weekly)
+
+```json
+{"company": "<Company name, or 'Your companies' for several>", "tone": "blue",
+ "title": "Weekly UK tax & compliance update", "subtitle": "Week to <date> · plugin <version>",
+ "summary": [{"label": "rates updated", "value": "<n>", "tone": "green"},
+             {"label": "affect you", "value": "<n>", "tone": "red"},
+             {"label": "to review", "value": "<n>", "tone": "amber"}],
+ "sections": [
+   {"heading": "Affects <Company>", "tone": "red", "items": [{"title": "...", "badge": "Action", "badge_tone": "red",
+      "date": "by <date>", "body": "what it means", "bullets": ["what to do"], "link": "<gov.uk url>", "link_text": "<page title>"}]},
+   {"heading": "Applied automatically", "tone": "green", "items": [{"title": "<rate>", "body": "old → new from <date>", "link": "..."}]},
+   {"heading": "Upcoming deadlines", "tone": "amber", "items": [{"title": "...", "badge": "<N> days", "date": "<weekday date>"}]},
+   {"heading": "Other relevant news", "tone": "blue", "items": [...]},
+   {"heading": "Needs your review", "tone": "amber", "items": [...]}],
+ "cta": {"text": "Review the pull request", "url": "<PR link, when there is one>"},
+ "footer": "Run <time> · <n> sources checked · <errors> · uk-company <version>"}
+```
+
+Tones: `red` (action needed / overdue), `amber` (due soon / review), `green` (done / applied), `blue` (information), `teal`, `grey`. Omit empty sections. One section per company when there are several.
 
 ## 7. Commit
 
@@ -172,9 +198,9 @@ $UKCO config --set plugin_source_dir=$REPO     # so rates-set writes $REPO/data/
 
 ### Differences from local mode
 
-- **Step 0:** no mail connector or `notify_email` is needed. If a Gmail send tool happens to be available and `notify_email` is set, you may also send the email; never fail because it is missing.
+- **Step 0:** the summary email is **required** every week: the prompt gives `notify_email` (never store an email address in the repo, it is public). A Gmail (or Outlook) send tool must be available; if it is not, still open the PR, then print `UKCO_FAILED: mail connector missing`.
 - **Step 1:** if every source fails with a network error (for example `HTTP -1` / proxy 403 for www.gov.uk), stop, open nothing, and print `UKCO_FAILED: gov.uk not reachable from the cloud environment (allow www.gov.uk, www.legislation.gov.uk, companieshouse.blog.gov.uk, assets.publishing.service.gov.uk)`.
-- **Step 2, company impact:** read `data/watch-profile.json`. For every kept item and every applied change, decide whether it affects each listed company, using its traits and `watch_for` list (for example: not VAT registered, so a VAT return change does not apply but a registration threshold change does; a director resident abroad, so identity verification from abroad matters). Say concretely what the company must do and by when.
+- **Step 2, company impact:** run `$UKCO watch-profiles` (one folder per company: `companies/<slug>/watch-profile.json`). For every kept item and every applied change, decide whether it affects each listed company, using its traits and `watch_for` list (for example: not VAT registered, so a VAT return change does not apply but a registration threshold change does; a director resident abroad, so identity verification from abroad matters). Say concretely what the company must do and by when.
 - **Step 3:** `rates-set` writes `$REPO/data/rates.json`. Apply only official, dated figures, exactly as in local mode.
 - **Step 5:** bump the patch version in `.claude-plugin/plugin.json` **and** `VERSION` in `scripts/ukco.py` when plugin files changed. Run `python3 -m py_compile scripts/ukco.py` and `claude plugin validate .`. Do not run `claude plugin update` (the installed copy is refreshed when the PR is merged).
 - **Step 6, digest:** write `.ukco-updates/digests/<YYYY-MM-DD>.md` with these sections (omit empty ones), in English:
@@ -183,13 +209,15 @@ $UKCO config --set plugin_source_dir=$REPO     # so rates-set writes $REPO/data/
   3. **Other relevant news**: one line each with link.
   4. **Needs your review**: uncertain items not applied.
   5. Footer: run time, sources checked, fetch errors, plugin version.
-  Skip the deadlines and mail-watch sections (no company data or mailbox in the cloud). Never write UTRs, auth codes, bank details or private figures: the repo is public.
+  Skip the mail-watch section. Never write UTRs, auth codes, bank details or private figures: the repo is public.
+  Also write each company's part to its own folder: `companies/<slug>/updates/<YYYY-MM-DD>.md` (what changed for that company, what to do, by when, links).
 - **Step 7, commit and PR:**
   1. `$UKCO updates commit` (moves the fetched items into `.ukco-updates/state.json`, so they are not reported again).
   2. If nothing relevant was found and no file other than `.ukco-updates/state.json` changed, and no weekly PR is open: commit the state alone to a new branch only on the first run of the month (as a heartbeat PR titled `Weekly UK update <date>: no changes`); otherwise stop without pushing.
-  3. Otherwise `git add -A .ukco-updates data skills scripts .claude-plugin` (never `.ukco-updates/last-fetch.json`), commit `Weekly UK update <YYYY-MM-DD>: <n> changes, <m> items`, and push the branch.
+  3. Otherwise `git add -A .ukco-updates data companies skills scripts .claude-plugin` (never `.ukco-updates/last-fetch.json`), commit `Weekly UK update <YYYY-MM-DD>: <n> changes, <m> items`, and push the branch.
   4. Open the PR with `gh api repos/{owner}/{repo}/pulls -f title=... -f head=<branch> -f base=<default> -F body=@<digest file>`, title `Weekly UK update <YYYY-MM-DD>: <short summary>`. If the PR already existed, prepend the new digest to its body with `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@...` and keep the earlier weeks below it. Then add the repo owner as assignee.
-  5. Never merge the PR, never push to the default branch.
+  5. **Send the weekly email** (even when the PR only extends an open one) using the email spec above, with the PR link as the `cta`. Add an "Upcoming deadlines" section when a deadline source is given in the prompt (for example a Google Calendar; see the `reminders` skill). A heartbeat week with no PR still gets a short "no changes" email.
+  6. Never merge the PR, never push to the default branch.
 
 ## Cloud digest mode (plugin users, scheduled cloud run)
 
@@ -198,5 +226,5 @@ For users who installed the plugin and want their own weekly briefing without a 
 - No saved state: fetch with `$UKCO updates fetch --since-days 7 --json` (only items and pages updated in the last 7 days; nothing is written to disk). Skip `updates commit`.
 - Do steps 2 and 3 as usual, but **do not run `rates-set` or edit any file**. List any figure that differs from `$UKCO rates` under "Needs your review" with the official link; the maintainer's run applies it.
 - Company impact: use the company profile (`$UKCO profile`, or the details given in the prompt: year end, VAT registered or not, payroll or not, directors' residence) and say for each relevant item what the company must do and by when.
-- Step 6: send the email as in local mode (English by default) to the `notify_email` given in the prompt or config, including the upcoming deadlines if a deadline source is available (see the `reminders` skill). If no mail tool is available, print the digest and `UKCO_FAILED: mail connector missing`.
+- Step 6: send the email with the plugin's email layout (`$UKCO email-html`, see **Email spec**), English by default, to the `notify_email` given in the prompt or config, including the upcoming deadlines if a deadline source is available (see the `reminders` skill). If no mail tool is available, print the digest and `UKCO_FAILED: mail connector missing`.
 - The cloud environment must allow `www.gov.uk`, `www.legislation.gov.uk`, `companieshouse.blog.gov.uk` and `assets.publishing.service.gov.uk`. If every source fails with a network error, say so in one line and stop.

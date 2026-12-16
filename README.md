@@ -113,6 +113,30 @@ export COMPANIES_HOUSE_API_KEY=xxxx   # https://developer.company-information.se
   - **Google Calendar:** if the Google Calendar connector is attached, Claude adds the events directly. Otherwise import the file via Settings → Import.
   - **Outlook:** Add calendar → Upload from file.
 
+## One folder per company
+
+Everything about a company lives in its own folder, so several companies never mix:
+
+```
+~/.ukco/companies/<slug>/
+  profile.json          company profile (year end, VAT, PAYE, directors, done filings)
+  ledger.csv            bookkeeping ledger
+  knowledge/            facts and open actions from mail-watch
+  watch-profile.json    optional: what the weekly update should watch for (else derived from profile.json)
+  updates/<date>.md     what each weekly update meant for this company
+```
+
+`ukco.py watch-profiles` lists them. In this repo, `companies/<slug>/` holds the same watch profile and update notes for the maintainer's cloud run (public facts only).
+
+## Emails
+
+Every email the plugin sends (deadline reminders and the weekly digest) uses one colourful, formatted layout rendered by `ukco.py email-html spec.json` (tables and inline styles, so it looks right in Gmail, Outlook and Apple Mail, with a plain-text version). Colour shows urgency: red for overdue or action needed, amber for due soon or to review, green for applied or done, blue for information.
+
+<p align="center">
+  <img src="assets/email-reminder.png" alt="Example deadline reminder email" width="360">
+  <img src="assets/email-weekly.png" alt="Example weekly update email" width="360">
+</p>
+
 ## Deadline reminder emails
 
 Every day the `reminders` job looks at the company's deadlines (from `ukco deadlines` or a Google Calendar you name) and sends **one email** when something is **30, 14, 7, 3 or 1 day away, or due today**, with what to file or pay, where, and the penalty for missing it. Emails are in English by default.
@@ -147,7 +171,7 @@ The Mac needs to be on. If it is asleep at the scheduled time, the job runs when
 
 ### Cloud PR mode (no Mac needed)
 
-A weekly Claude Code cloud schedule can run the same job against this repo instead. It pulls the GOV.UK, HMRC, HM Treasury, Companies House and legislation.gov.uk feeds in [`data/sources.json`](data/sources.json), updates `data/rates.json` and the skill texts from official sources only, checks every change against the companies in [`data/watch-profile.json`](data/watch-profile.json), and opens (or extends) one `weekly-update/<date>` pull request with a digest. Merging the PR is what updates the plugin. Seen items are kept in `.ukco-updates/state.json` so nothing is reported twice. The cloud environment must allow `www.gov.uk`, `www.legislation.gov.uk`, `companieshouse.blog.gov.uk` and `assets.publishing.service.gov.uk`. See "Cloud PR mode" in [`skills/weekly-update/SKILL.md`](skills/weekly-update/SKILL.md).
+A weekly Claude Code cloud schedule can run the same job against this repo instead. It pulls the GOV.UK, HMRC, HM Treasury, Companies House and legislation.gov.uk feeds in [`data/sources.json`](data/sources.json), updates `data/rates.json` and the skill texts from official sources only, checks every change against each company in [`companies/<slug>/watch-profile.json`](companies/), opens (or extends) one `weekly-update/<date>` pull request, and always emails a formatted summary with the PR link. Merging the PR is what updates the plugin. Seen items are kept in `.ukco-updates/state.json` so nothing is reported twice. The cloud environment must allow `www.gov.uk`, `www.legislation.gov.uk`, `companieshouse.blog.gov.uk` and `assets.publishing.service.gov.uk`. See "Cloud PR mode" in [`skills/weekly-update/SKILL.md`](skills/weekly-update/SKILL.md).
 
 ## Hourly mail-watch (company knowledge from your email)
 

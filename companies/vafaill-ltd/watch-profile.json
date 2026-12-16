@@ -1,0 +1,31 @@
+{
+  "_note": "Facts the weekly update checks every news item and rate change against. This repo is public: only facts already on the Companies House register or general traits. Never add UTRs, auth codes, bank details, email addresses or figures from private accounts.",
+  "name": "VAFAILL LTD",
+  "company_number": "15031213",
+  "type": "private limited by shares, micro-entity size",
+  "jurisdiction": "England & Wales",
+  "accounting_year_end": "31 July",
+  "sic": [
+    "58290",
+    "62011",
+    "62012",
+    "63120"
+  ],
+  "activities": "software publishing, apps, web portals; sells to UK and overseas customers",
+  "vat_registered": false,
+  "payroll": "none known (directors not on PAYE)",
+  "directors": "two directors who are also the PSCs; one resident in England, one resident in Germany",
+  "watch_for": [
+    "Companies House identity verification deadlines for directors and PSCs (ECCTA)",
+    "Companies House fee changes, confirmation statement and accounts filing rules (software-only filing, abridged accounts ending)",
+    "micro-entity thresholds and accounts requirements",
+    "corporation tax rates, small profits rate, losses, CT600 and online filing changes",
+    "late filing penalties and HMRC interest rates",
+    "VAT registration threshold and digital services / place of supply rules for software",
+    "dividend tax rates and allowance, director's loan (s455) rate and official rate",
+    "non-resident director issues (UK tax on dividends, residency, identity verification from abroad)",
+    "MTD for Income Tax thresholds that could reach the directors",
+    "scams impersonating HMRC or Companies House"
+  ],
+  "deadline_reference": "ukco.py deadlines (profile built by /uk-company:setup)"
+}
