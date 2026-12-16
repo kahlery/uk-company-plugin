@@ -22,7 +22,7 @@ $UKCO config
 $UKCO companies
 ```
 
-- **Email address** for the emails (`notify_email`). Use one the user types or the address of their connected mailbox; confirm it.
+- **Email address(es)** for the emails (`notify_email`; several allowed, separated by commas, e.g. `a@example.com, b@example.com`). Use one the user types or the address of their connected mailbox; confirm it.
 - **Deadline source.** Either a company profile (`/uk-company:setup`) or a Google Calendar holding the deadlines. If the user has Google Calendar connected and no deadline calendar yet, offer to create one with the `deadlines` skill (one event per deadline, on the due date). Record the calendar's name as `reminder_calendar`.
 - **Times.** Default: reminders every day 08:00, weekly update Monday 08:00, in the user's time zone.
 - **Mail connector.** An email-sending tool (Gmail or Outlook connector) must be connected; Google Calendar too if a calendar is the deadline source. If missing, tell the user to connect it in claude.ai → Settings → Connectors.
@@ -59,7 +59,7 @@ Use a time-zone-aware schedule, e.g. `CRON_TZ=Europe/London 0 8 * * *` and `CRON
 
 ```
 Run the uk-company plugin's daily deadline reminder job: read skills/reminders/SKILL.md from the uk-company plugin and follow it exactly.
-Settings: company store UKCO_HOME=<store> (every company in it); notify_email <address>; reminder_calendar "<calendar name or id>" (optional); reminder_days 30,14,7,3,1,0; language en; time zone <IANA zone>.
+Settings: company store UKCO_HOME=<store> (every company in it); notify_email <address, or addresses separated by commas>; reminder_calendar "<calendar name or id>" (optional); reminder_days 30,14,7,3,1,0; language en; time zone <IANA zone>.
 Run unattended, never ask questions, send at most one email, never include tax references, codes or bank details.
 ```
 

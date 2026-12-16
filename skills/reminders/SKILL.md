@@ -13,7 +13,7 @@ Read them from the prompt first, then from `ukco config` (`python3 ${CLAUDE_PLUG
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `notify_email` | where reminders go | required |
+| `notify_email` | where reminders go: one address, or several separated by commas | required |
 | `reminder_calendar` | name or id of a Google Calendar that holds the company's deadlines | none |
 | `reminder_days` | days-before at which to remind | `30,14,7,3,1,0` |
 | `language` | email language | `en` (official UK terms always stay in English) |
@@ -52,7 +52,7 @@ Because the thresholds are exact days, a daily run never repeats a reminder, so 
 
 Needs an email-sending tool (for example a Gmail `send_message` tool). If none is available, print `UKCO_FAILED: mail connector missing` with the reminder text, so the local runner can show a desktop notification.
 
-Send **one** email to `notify_email` (with several companies: one section per company, company name in each item):
+Send **one** email to `notify_email` (`notify_email` may hold several addresses separated by commas: put every one of them in the `to` field of the one email) (with several companies: one section per company, company name in each item):
 
 - **Subject:** one item: `[<Company>] <title> – <N> days left (<date>)`; due today: `[<Company>] DUE TODAY: <title>`; several: `[<Company>] <n> upcoming deadlines – next: <title> in <N> days`.
 - **Body:** always use the plugin's email layout (the uk-company brand). Write a JSON spec and render it, never hand-write HTML:

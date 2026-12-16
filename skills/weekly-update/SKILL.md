@@ -155,7 +155,7 @@ Email requirements:
   $UKCO email-html /tmp/weekly-email.json --out /tmp/weekly-email.html --text-out /tmp/weekly-email.txt
   ```
   Send the `.html` content as `htmlBody` and the `.txt` content as the plain-text `body`. See **Email spec** below.
-- Send it to `notify_email`.
+- Send it to `notify_email` (`notify_email` may hold several addresses separated by commas: put every one of them in the `to` field of the one email).
 - Subject: `[UK company] Weekly tax & compliance update – <n> new items` (or `– no changes` for the heartbeat).
 - Sections (omit any that are empty):
   1. **Applied automatically**: each rate or text change, old → new, effective date, source link.
