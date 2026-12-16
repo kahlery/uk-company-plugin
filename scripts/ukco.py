@@ -6,7 +6,8 @@ Companies House sync, corporation tax, director salary/dividend planning,
 personal tax, VAT and a simple CSV bookkeeping ledger.
 
 All data (one folder per company: profile, knowledge, mail-watch state, ledger) is stored locally in
-$UKCO_HOME (default ~/.ukco). Run `ukco.py --help`.
+$UKCO_HOME (default ~/.ukco). On a Starter or Pro plan it can also be synced with uk-company cloud
+(https://ukcompany.vafaill.co.uk): `ukco login`, `ukco cloud sync`. Run `ukco.py --help`.
 """
 from __future__ import annotations
 
@@ -1354,6 +1355,20 @@ def cmd_updates(a):
     UPD.mkdir(parents=True, exist_ok=True)
     state_p = UPD / "state.json"
     state = json.loads(state_p.read_text()) if state_p.exists() else {"pages": {}, "seen": [], "pending": None}
+    if a.action == "resolve":
+        c = load_company(a.company, required=True)
+        d = company_dir(c["_slug"])
+        if not a.path:
+            left = sorted(p.relative_to(d / ".conflicts").as_posix() for p in (d / ".conflicts").rglob("*.cloud-v*"))
+            print("\n".join(left) if left else "No unresolved conflicts.")
+            return
+        gone = list((d / ".conflicts").glob(f"{a.path}.cloud-v*"))
+        if not gone:
+            die(f"no conflict copy for {a.path}")
+        for p in gone:
+            p.unlink()
+        print(f"Marked {a.path} as merged. Run `ukco cloud push` to upload it.")
+        return
     if a.action == "status":
         print(json.dumps({"last_run": state.get("last_run"), "last_commit": state.get("last_commit"),
                           "pages_tracked": len(state["pages"]), "feed_items_seen": len(state["seen"]),
@@ -1444,9 +1459,9 @@ def recent_update_note(days=7) -> str:
     return ""
 
 # ========================================================= local store helpers
-# Company knowledge lives only in the user's own store ($UKCO_HOME, one folder per company). The hosted ukco
-# service client (sign-in, Companies House OAuth, sync) was removed in 0.7.0; see git history (0.4.0-0.6.x).
-VERSION = "0.7.0"
+# Company knowledge lives in the user's own store ($UKCO_HOME, one folder per company). On a Starter or Pro plan it
+# is also synced with uk-company cloud (see "cloud" below); on Free, or signed out, it stays local only.
+VERSION = "0.8.0"
 
 
 class LocalFallback(Exception):
@@ -1808,9 +1823,565 @@ def knowledge_hook_note() -> tuple[str, str]:
     return "\n".join(msg), "[uk-company plugin] " + "\n\n".join(ctx)
 
 
+# ================================================================== cloud
+# Optional cloud knowledge at ukcompany.vafaill.co.uk (Starter / Pro plans). Free accounts and signed-out users stay
+# local only. Sign-in is a device flow: the plugin opens the website in the browser, the user approves the code, and
+# the plugin stores a revocable token (macOS Keychain, else ~/.ukco/credentials.json mode 600). Sync is per company
+# folder, file by file, with versions: a file changed both here and in the cloud is never overwritten; the cloud copy
+# is saved under companies/<slug>/.conflicts/ instead.
+DEFAULT_SERVER_URL = "https://ukcompany.vafaill.co.uk"
+KEYCHAIN_SERVICE = "ukcompany-cloud"
+PENDING_LOGIN = ".pending-login.json"
+SYNC_STATE = ".cloud-sync.json"
+SYNC_SEG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+SYNC_MAX_BYTES = 2 * 1024 * 1024
+SYNC_SKIP_TOP = {".conflicts", "remote.json", "alerts.json"}
+
+
+class CloudError(Exception):
+    def __init__(self, status: int, data: dict | None = None, msg: str = ""):
+        self.status, self.data = status, data or {}
+        self.code = self.data.get("error") or (f"http_{status}" if status else "offline")
+        super().__init__(msg or self.data.get("message") or self.code)
+
+
+def server_url() -> str:
+    return (os.environ.get("UKCO_SERVER_URL") or config().get("server_url") or DEFAULT_SERVER_URL).rstrip("/")
+
+
+def _write_private(p: Path, text: str):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(p), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(p, 0o600)
+
+
+def _creds_file() -> Path:
+    return Path(os.environ.get("UKCO_CREDENTIALS_FILE") or HOME / "credentials.json").expanduser()
+
+
+def _security_bin() -> str | None:
+    import shutil
+    return "/usr/bin/security" if os.path.exists("/usr/bin/security") else shutil.which("security")
+
+
+def _use_keychain() -> bool:
+    return (sys.platform == "darwin" and not os.environ.get("UKCO_CREDENTIALS_FILE")
+            and os.environ.get("UKCO_KEYCHAIN", "1") != "0" and bool(_security_bin()))
+
+
+def _security(args: list[str], stdin: str | None = None):
+    import subprocess
+    return subprocess.run([_security_bin(), *args], input=stdin, capture_output=True, text=True, timeout=15)
+
+
+def _file_creds() -> dict:
+    try:
+        return json.loads(_creds_file().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def load_token() -> str | None:
+    url = server_url()
+    if _use_keychain():
+        try:
+            r = _security(["find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", url, "-w"])
+            if r.returncode == 0 and r.stdout.strip():
+                return r.stdout.strip()
+        except Exception:
+            pass
+    return (_file_creds().get(url) or {}).get("token")
+
+
+def save_token(token: str):
+    url = server_url()
+    if _use_keychain():
+        try:
+            # fed on stdin (`security -i`) so the token never appears in the process list
+            _security(["-i"], stdin=f'add-generic-password -U -s {KEYCHAIN_SERVICE} -a "{url}" '
+                                    f'-l "uk-company cloud ({url})" -w "{token}"\n')
+        except Exception:
+            pass
+        if load_token() == token:
+            _drop_file_token(url)
+            return
+        note("could not store the sign-in in the macOS Keychain; using ~/.ukco/credentials.json (mode 600)")
+    data = _file_creds()
+    data[url] = {"token": token}
+    _write_private(_creds_file(), json.dumps(data, indent=1))
+
+
+def _drop_file_token(url: str):
+    data = _file_creds()
+    if url in data:
+        data.pop(url)
+        if data:
+            _write_private(_creds_file(), json.dumps(data, indent=1))
+        else:
+            _creds_file().unlink()
+
+
+def delete_token():
+    url = server_url()
+    if _use_keychain():
+        try:
+            _security(["delete-generic-password", "-s", KEYCHAIN_SERVICE, "-a", url])
+        except Exception:
+            pass
+    _drop_file_token(url)
+
+
+def cloud_http(method: str, path: str, body: bytes | dict | None = None, headers: dict | None = None,
+               auth: bool = True, timeout: float = 20) -> tuple[int, dict, bytes]:
+    """Call the cloud API. Returns (status, response headers, raw body). Raises CloudError."""
+    url = server_url() + "/api/v1" + path
+    data = json.dumps(body).encode() if isinstance(body, dict) else body
+    h = {"Accept": "application/json", "User-Agent": f"ukco-plugin/{VERSION}", **(headers or {})}
+    if isinstance(body, dict):
+        h["Content-Type"] = "application/json"
+    elif body is not None:
+        h["Content-Type"] = "application/octet-stream"
+    if auth:
+        tok = load_token()
+        if not tok:
+            raise CloudError(401, {"error": "not_signed_in"}, "not signed in to uk-company cloud: run `ukco login`")
+        h["Authorization"] = f"Bearer {tok}"
+    req = urllib.request.Request(url, data=data, method=method, headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as r:
+            return r.status, dict(r.headers), r.read()
+    except urllib.error.HTTPError as e:
+        raw = e.read() or b"{}"
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            d = {}
+        raise CloudError(e.code, d if isinstance(d, dict) else {})
+    except (urllib.error.URLError, OSError) as e:
+        raise CloudError(0, {"error": "offline"}, f"cannot reach {server_url()} ({getattr(e, 'reason', e)})")
+
+
+def cloud_json(method: str, path: str, body=None, auth: bool = True, timeout: float = 20) -> dict:
+    _, _, raw = cloud_http(method, path, body, auth=auth, timeout=timeout)
+    return json.loads(raw) if raw.strip() else {}
+
+
+def _open_browser(url: str, no_browser: bool = False) -> bool:
+    import shutil
+    import subprocess
+    if no_browser or os.environ.get("UKCO_NO_BROWSER") or not re.match(r"https?://", url):
+        return False
+    if sys.platform == "darwin":
+        cmd = ["open", url]
+    elif sys.platform.startswith("win"):
+        cmd = ["cmd", "/c", "start", "", url]
+    elif os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        cmd = ["xdg-open", url]
+    else:
+        return False  # headless (e.g. a Claude cloud session): the user opens the link themselves
+    if not shutil.which(cmd[0]):
+        return False
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
+
+
+def _remember_account(me: dict):
+    cfg = config()
+    plan = me.get("plan") or {}
+    cfg["cloud_account"] = {"server_url": server_url(), "email": me.get("email"), "plan": plan.get("id"),
+                            "cloud": bool(plan.get("cloud")), "checked_at": _now_iso()}
+    save_config(cfg)
+
+
+def _forget_account():
+    cfg = config()
+    if cfg.pop("cloud_account", None) is not None:
+        save_config(cfg)
+
+
+def cloud_enabled() -> bool:
+    """Signed in on a plan with cloud storage (from the last check; no network)."""
+    acc = config().get("cloud_account") or {}
+    return bool(acc.get("cloud")) and acc.get("server_url") == server_url() and bool(load_token())
+
+
+def _print_me(me: dict):
+    plan, use = me.get("plan") or {}, me.get("usage") or {}
+    print(f"Signed in to uk-company cloud as {me.get('email')} ({server_url()}).")
+    if plan.get("cloud"):
+        print(f"Plan: {plan.get('name')}: {use.get('bytes', 0) / 1048576:.1f} MB of "
+              f"{(plan.get('storage_bytes') or 0) / 1048576:.0f} MB, {use.get('companies', 0)} of "
+              f"{plan.get('companies')} companies. Knowledge syncs with `ukco cloud sync`.")
+    else:
+        print(f"Plan: {plan.get('name', 'Free')}: knowledge stays on this computer ({HOME}). "
+              f"Choose Starter or Pro at {server_url()}/pricing to keep it in the cloud.")
+
+
+def cmd_login(a):
+    pend_p = HOME / PENDING_LOGIN
+    if not a.wait:
+        if load_token() and not a.force:
+            try:
+                me = cloud_json("GET", "/me", timeout=15)
+                _remember_account(me)
+                _print_me(me)
+                print("Already signed in. Use `ukco logout` to switch account.")
+                return
+            except CloudError as e:
+                if e.status == 0:
+                    die(str(e))
+                delete_token()
+        try:
+            d = cloud_json("POST", "/auth/device/start", {"client_name": a.name or _client_name()}, auth=False)
+        except CloudError as e:
+            die(f"could not start sign-in: {e}")
+        pend = {"server_url": server_url(), "device_code": d["device_code"], "interval": int(d.get("interval") or 5),
+                "expires_at": int(dt.datetime.now().timestamp()) + int(d.get("expires_in") or 900),
+                "user_code": d.get("user_code"), "verification_uri": d.get("verification_uri"),
+                "verification_uri_complete": d.get("verification_uri_complete")}
+        _write_private(pend_p, json.dumps(pend))
+        link = d.get("verification_uri_complete") or d.get("verification_uri")
+        print("Sign in to uk-company cloud:")
+        print(f"  1. open   {link}")
+        print(f"  2. check the code {d.get('user_code')} and approve")
+        print("  The page was opened in your browser." if _open_browser(link, a.no_browser)
+              else "  Open the link above in your browser.")
+        if a.start:
+            print("Then run: ukco login --wait")
+            return
+    try:
+        pend = json.loads(pend_p.read_text())
+    except (OSError, ValueError):
+        die("no sign-in in progress; run `ukco login --start` first")
+    if pend.get("server_url") != server_url():
+        die("the pending sign-in was for another server; run `ukco login --start` again")
+    import time
+    deadline = min(pend["expires_at"], time.time() + a.timeout)
+    interval = max(1, int(pend.get("interval") or 5))
+    print(f"Waiting for approval of code {pend.get('user_code')} ...", flush=True)
+    while time.time() < deadline:
+        time.sleep(interval)
+        try:
+            tok = cloud_json("POST", "/auth/device/token", {"device_code": pend["device_code"]}, auth=False)
+        except CloudError as e:
+            if e.status == 0 or e.code == "authorization_pending":
+                continue
+            if e.code == "slow_down":
+                interval += 5
+                continue
+            pend_p.unlink(missing_ok=True)
+            die({"expired_token": "the sign-in code expired; run `ukco login` again",
+                 "access_denied": "sign-in was cancelled in the browser"}.get(e.code, f"sign-in failed: {e}"))
+        save_token(tok["access_token"])
+        pend_p.unlink(missing_ok=True)
+        me = cloud_json("GET", "/me", timeout=15)
+        _remember_account(me)
+        _print_me(me)
+        return
+    if time.time() >= pend["expires_at"]:
+        pend_p.unlink(missing_ok=True)
+        die("the sign-in code expired; run `ukco login` again")
+    die("still waiting for approval in the browser; run `ukco login --wait` again", 2)
+
+
+def _client_name() -> str:
+    import platform
+    host = platform.node().split(".")[0] or "computer"
+    where = "Claude cloud session" if os.environ.get("CLAUDE_CODE_REMOTE") else host
+    return f"uk-company plugin on {where}"
+
+
+def cmd_logout(a):
+    if load_token():
+        try:
+            cloud_json("POST", "/auth/logout", {}, timeout=10)
+        except CloudError:
+            pass
+    delete_token()
+    _forget_account()
+    print("Signed out of uk-company cloud. Your local knowledge in ~/.ukco is unchanged.")
+
+
+def cmd_whoami(a):
+    if not load_token():
+        out = {"signed_in": False, "server_url": server_url()}
+        print(json.dumps(out) if a.json else f"Not signed in to uk-company cloud ({server_url()}). Knowledge is local "
+                                              f"only. Run `ukco login` (or /uk-company:setup) to sign in.")
+        return
+    try:
+        me = cloud_json("GET", "/me", timeout=15)
+    except CloudError as e:
+        if e.status == 401:
+            delete_token()
+            _forget_account()
+            die("the cloud sign-in was removed or expired; run `ukco login` again")
+        die(str(e))
+    _remember_account(me)
+    if a.json:
+        print(json.dumps({"signed_in": True, "server_url": server_url(), **me}, indent=2))
+    else:
+        _print_me(me)
+
+
+# ---------------------------------------------------------- file sync
+def _sync_files(d: Path) -> dict[str, Path]:
+    """Relative path -> file, for everything in a company folder that is synced."""
+    out = {}
+    if not d.exists():
+        return out
+    for p in sorted(d.rglob("*")):
+        if not p.is_file() or p.is_symlink():
+            continue
+        rel = p.relative_to(d).as_posix()
+        parts = rel.split("/")
+        if parts[0] in SYNC_SKIP_TOP or parts[0] == SYNC_STATE or len(parts) > 6:
+            continue
+        if not all(SYNC_SEG.fullmatch(s) for s in parts) or p.stat().st_size > SYNC_MAX_BYTES:
+            continue
+        out[rel] = p
+    return out
+
+
+def _sync_state(d: Path) -> dict:
+    try:
+        s = json.loads((d / SYNC_STATE).read_text())
+        return s if s.get("server_url") == server_url() else {"server_url": server_url(), "files": {}}
+    except (OSError, ValueError):
+        return {"server_url": server_url(), "files": {}}
+
+
+def _save_sync_state(d: Path, s: dict):
+    s["synced_at"] = _now_iso()
+    (d / SYNC_STATE).write_text(json.dumps(s, indent=1))
+
+
+def _sha_bytes(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def _qpath(slug: str, rel: str = "") -> str:
+    base = f"/companies/{urllib.parse.quote(slug)}/files"
+    return base + ("/" + "/".join(urllib.parse.quote(x) for x in rel.split("/")) if rel else "")
+
+
+def _remote_files(slug: str) -> dict[str, dict]:
+    return {f["path"]: f for f in cloud_json("GET", _qpath(slug)).get("files") or []}
+
+
+def cloud_pull(slug: str, quiet: bool = False) -> dict:
+    d = company_dir(slug)
+    d.mkdir(parents=True, exist_ok=True)
+    st = _sync_state(d)
+    known = st["files"]
+    res = {"pulled": [], "conflicts": [], "unchanged": 0}
+    for rel, rf in _remote_files(slug).items():
+        if not all(SYNC_SEG.fullmatch(s) for s in rel.split("/")) or rel.split("/")[0] in SYNC_SKIP_TOP:
+            continue
+        p = d / rel
+        local = p.read_bytes() if p.exists() else None
+        lsha = _sha_bytes(local) if local is not None else None
+        k = known.get(rel) or {}
+        if lsha == rf["sha256"]:
+            known[rel] = {"version": rf["version"], "sha256": rf["sha256"]}
+            res["unchanged"] += 1
+            continue
+        if rf["version"] in (k.get("version"), k.get("seen_version")):
+            continue  # cloud unchanged since last sync (or this conflict was already handed over); push sends ours
+        _, _, raw = cloud_http("GET", _qpath(slug, rel))
+        if local is None or lsha == k.get("sha256"):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(raw)
+            known[rel] = {"version": rf["version"], "sha256": rf["sha256"]}
+            res["pulled"].append(rel)
+        else:  # changed on both sides: keep ours, save theirs beside it
+            c = d / ".conflicts" / f"{rel}.cloud-v{rf['version']}"
+            c.parent.mkdir(parents=True, exist_ok=True)
+            c.write_bytes(raw)
+            # once the user merged, `cloud push` may replace this cloud version (and only this one)
+            known[rel] = {**k, "seen_version": rf["version"]}
+            res["conflicts"].append(str(c))
+    _save_sync_state(d, st)
+    return res
+
+
+def cloud_push(slug: str) -> dict:
+    d = company_dir(slug)
+    st = _sync_state(d)
+    known = st["files"]
+    remote = _remote_files(slug)
+    res = {"pushed": [], "conflicts": [], "unchanged": 0}
+    for rel, p in _sync_files(d).items():
+        data = p.read_bytes()
+        sha = _sha_bytes(data)
+        rf, k = remote.get(rel), known.get(rel) or {}
+        if any((d / ".conflicts").glob(f"{rel}.cloud-v*")):
+            res["conflicts"].append(rel)  # not merged yet: never overwrite the cloud copy
+            continue
+        if rf and rf["sha256"] == sha:
+            known[rel] = {"version": rf["version"], "sha256": sha}
+            res["unchanged"] += 1
+            continue
+        base = int(k.get("seen_version") or k.get("version") or 0) if (rf or k) else 0
+        try:
+            _, _, raw = cloud_http("PUT", _qpath(slug, rel), data, headers={"X-Base-Version": str(base)})
+        except CloudError as e:
+            if e.code == "conflict":
+                res["conflicts"].append(rel)
+                continue
+            _save_sync_state(d, st)
+            raise
+        r = json.loads(raw)
+        known[rel] = {"version": r["version"], "sha256": r["sha256"]}
+        res["pushed"].append(rel)
+    _save_sync_state(d, st)
+    return res
+
+
+def _local_slugs() -> list[str]:
+    base = HOME / "companies"
+    return sorted(p.parent.name for p in base.glob("*/profile.json")) if base.exists() else []
+
+
+def _cloud_slugs(a, remote: bool = False) -> list[str]:
+    """Companies to sync. With `remote` (pull), companies that exist only in the cloud are included, so a new
+    computer or Claude cloud session can fetch them."""
+    cloud = []
+    if remote and (getattr(a, "all", False) or not load_company(a.company, required=False)):
+        cloud = [c["company"] for c in cloud_json("GET", "/companies").get("companies") or []
+                 if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", c.get("company") or "")]
+    if getattr(a, "all", False):
+        return sorted(set(_local_slugs()) | set(cloud))
+    if a.company and (a.company in cloud or not remote):
+        return [a.company] if a.company in cloud else [load_company(a.company, required=True)["_slug"]]
+    c = load_company(a.company, required=not cloud)
+    return [c["_slug"]] if c else cloud
+
+
+def _plan_message(e: CloudError) -> str:
+    return f"{e} See {server_url()}/pricing" if e.code in ("plan_required", "company_limit", "storage_limit") else str(e)
+
+
+def cmd_cloud(a):
+    if a.action == "resolve":
+        c = load_company(a.company, required=True)
+        d = company_dir(c["_slug"])
+        if not a.path:
+            left = sorted(p.relative_to(d / ".conflicts").as_posix() for p in (d / ".conflicts").rglob("*.cloud-v*"))
+            print("\n".join(left) if left else "No unresolved conflicts.")
+            return
+        gone = list((d / ".conflicts").glob(f"{a.path}.cloud-v*"))
+        if not gone:
+            die(f"no conflict copy for {a.path}")
+        for p in gone:
+            p.unlink()
+        print(f"Marked {a.path} as merged. Run `ukco cloud push` to upload it.")
+        return
+    if a.action == "status":
+        signed = bool(load_token())
+        acc = config().get("cloud_account") or {}
+        rows = []
+        for slug in _local_slugs() if a.all else [c["_slug"] for c in [load_company(a.company, required=False)] if c]:
+            d = company_dir(slug)
+            st = _sync_state(d)
+            changed = [r for r, p in _sync_files(d).items()
+                       if (st["files"].get(r) or {}).get("sha256") != _sha_bytes(p.read_bytes())]
+            rows.append({"company": slug, "synced_at": st.get("synced_at"), "local_changes": len(changed)})
+        out = {"server_url": server_url(), "signed_in": signed, "email": acc.get("email"), "plan": acc.get("plan"),
+               "cloud": cloud_enabled(), "companies": rows}
+        if a.json:
+            print(json.dumps(out, indent=2))
+            return
+        if not signed:
+            print(f"Not signed in: knowledge is local only ({HOME}). Run `ukco login` to sign in.")
+        elif not out["cloud"]:
+            print(f"Signed in as {acc.get('email')} on the {acc.get('plan') or 'free'} plan: knowledge is local only. "
+                  f"Choose a cloud plan at {server_url()}/pricing, then run `ukco whoami` to refresh.")
+        else:
+            print(f"Signed in as {acc.get('email')} ({acc.get('plan')} plan).")
+        for r in rows:
+            print(f"  {r['company']}: last sync {_local_ts(r['synced_at']) or 'never'}, {r['local_changes']} local change(s)")
+        return
+    if not load_token():
+        if a.quiet:
+            return
+        die("not signed in to uk-company cloud: run `ukco login` (or /uk-company:setup)")
+    if not cloud_enabled():
+        try:
+            _remember_account(cloud_json("GET", "/me", timeout=15))
+        except CloudError as e:
+            if a.quiet:
+                return
+            die(str(e))
+        if not cloud_enabled():
+            if a.quiet:
+                return
+            die(f"your plan keeps knowledge on this computer only. Choose Starter or Pro at {server_url()}/pricing")
+    total = {"pulled": 0, "pushed": 0, "conflicts": []}
+    try:
+        slugs = _cloud_slugs(a, remote=a.action in ("pull", "sync"))
+    except CloudError as e:
+        if a.quiet:
+            return
+        die(str(e))
+    for slug in slugs:
+        try:
+            if a.action in ("pull", "sync"):
+                r = cloud_pull(slug)
+                total["pulled"] += len(r["pulled"])
+                total["conflicts"] += r["conflicts"]
+                if not a.quiet and r["pulled"]:
+                    print(f"{slug}: pulled {', '.join(r['pulled'])}")
+            if a.action in ("push", "sync"):
+                r = cloud_push(slug)
+                total["pushed"] += len(r["pushed"])
+                total["conflicts"] += [f"{slug}/{x}: not uploaded" for x in r["conflicts"]
+                                       if not any(x in c for c in total["conflicts"])]
+                if not a.quiet and r["pushed"]:
+                    print(f"{slug}: pushed {', '.join(r['pushed'])}")
+        except CloudError as e:
+            if e.status == 401:
+                delete_token()
+                _forget_account()
+            if a.quiet:
+                return
+            die(f"{slug}: {_plan_message(e)}")
+    cfg = config()
+    if not cfg.get("active") and slugs and (company_dir(slugs[0]) / "profile.json").exists():
+        cfg["active"] = slugs[0]
+        save_config(cfg)
+    if a.quiet:
+        return
+    print(f"Cloud {a.action} done: {total['pulled']} pulled, {total['pushed']} pushed.")
+    for c in total["conflicts"]:
+        print(f"  CONFLICT: {c}")
+    if total["conflicts"]:
+        print("  The file changed here and in the cloud. Both copies were kept: the cloud copy is in .conflicts/.\n"
+              "  Merge the cloud copy into the local file, run `ukco cloud resolve <path>`, then `ukco cloud push`.")
+
+
+def maybe_background_sync():
+    """SessionStart: start a detached `cloud sync --quiet` on cloud plans; never waits, never fails."""
+    try:
+        if not cloud_enabled() or not load_company(required=False):
+            return
+        import subprocess
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "cloud", "sync", "--quiet"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except Exception:
+        pass
+
+
 # ------------------------------------------------------------------ hook
 def cmd_hook(a):
-    """SessionStart hook: short reminder from the local cache only (no network); never fails."""
+    """SessionStart hook: short reminder from the local cache only (no network); never fails. On a cloud plan it
+    also starts a detached background sync, which this hook does not wait for."""
+    maybe_background_sync()
     try:
         c = load_company(required=False)
         try:
@@ -1967,6 +2538,29 @@ def main(argv=None):
     s.add_argument("--all", action="store_true", help="alerts: include acknowledged")
     s.add_argument("--level", default="urgent", choices=["urgent", "info"], help="alert: severity (default urgent)")
     s.set_defaults(fn=cmd_mailwatch)
+
+    s = sp.add_parser("login", help="sign in to uk-company cloud (opens the browser)")
+    s.add_argument("--start", action="store_true", help="only start: open the browser and print the code")
+    s.add_argument("--wait", action="store_true", help="only wait for the approval started with --start")
+    s.add_argument("--timeout", type=float, default=600, help="seconds to wait for approval (default 600)")
+    s.add_argument("--no-browser", action="store_true", dest="no_browser", help="print the link, do not open it")
+    s.add_argument("--force", action="store_true", help="sign in again even if already signed in")
+    s.add_argument("--name", help="name shown on the website for this sign-in")
+    s.set_defaults(fn=cmd_login)
+
+    s = sp.add_parser("logout", help="sign out of uk-company cloud (local knowledge stays)")
+    s.set_defaults(fn=cmd_logout)
+
+    s = sp.add_parser("whoami", help="cloud account, plan and usage"); s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_whoami)
+
+    s = sp.add_parser("cloud", help="sync company knowledge with uk-company cloud (Starter / Pro plans)")
+    s.add_argument("action", choices=["status", "pull", "push", "sync", "resolve"])
+    s.add_argument("path", nargs="?", help="resolve: the merged file, e.g. knowledge/INDEX.md (none: list conflicts)")
+    s.add_argument("--all", action="store_true", help="every company in the store, not only the active one")
+    s.add_argument("--quiet", action="store_true", help="no output, never fail (background use)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_cloud)
 
     s = sp.add_parser("hook-session-start", help=argparse.SUPPRESS); s.add_argument("--days", type=int, default=30)
     s.set_defaults(fn=cmd_hook)

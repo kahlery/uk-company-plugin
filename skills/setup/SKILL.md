@@ -22,7 +22,19 @@ Never ask the user to paste passwords, tokens or the Companies House authenticat
 
 0. **Status and earlier knowledge.** Run `$UKCO companies`. If the hourly mail-watch ran before setup, it kept identifiers in the unassigned store: run `$UKCO knowledge status`; if `unassigned_knowledge_exists` is true (or the dir is `~/.ukco/knowledge`), read `$UKCO knowledge show identifiers` and `$UKCO knowledge index`. That knowledge was collected from the owner's own mailbox, so it belongs to the owner's company. Use the company name, CRN, ARD, UTR, VAT number, PAYE reference and due dates there to pre-fill the questions below (confirm values marked `(unverified)`).
 
-1. **Where the data lives.** Everything is stored locally, one folder per company under `$UKCO_HOME/companies/<slug>/` (default `~/.ukco`). There is no account, sign-in or upload. In a Claude Code cloud session the container is temporary, so set `UKCO_HOME` to a persistent private folder (for example a Claude project's shared files folder) before step 5.
+1. **Sign in to uk-company cloud (first setup opens the browser).** Run `$UKCO cloud status --json`.
+   - If `signed_in` is false, start the sign-in. This opens https://ukcompany.vafaill.co.uk in the user's browser, where they sign in (or create a free account) and approve the code:
+     ```bash
+     $UKCO login --start
+     ```
+     Tell the user, in their language, that a browser page opened (or give them the printed link if it says to open it themselves, e.g. in a Claude Code cloud session) and that they should check the code and press **Approve**. Then wait in chunks that fit the Bash timeout, repeating while it exits with code 2:
+     ```bash
+     $UKCO login --wait --timeout 100
+     ```
+     Never ask for the password or the token in the chat. If the user says they want to stay offline, skip sign-in: everything works locally.
+   - **Free plan** (or skipped): everything is stored locally, one folder per company under `$UKCO_HOME/companies/<slug>/` (default `~/.ukco`). In a Claude Code cloud session the container is temporary, so set `UKCO_HOME` to a persistent private folder (for example a Claude project's shared files folder) before step 5, or suggest a cloud plan.
+   - **Starter or Pro plan** (`$UKCO whoami` shows the plan): the knowledge is shared with every computer and Claude session the user signs in. Run `$UKCO cloud pull` now: on a new computer it downloads companies already in the cloud, so skip step 5 for a company that arrives this way and only confirm its details. After step 5 run `$UKCO cloud push`. From then on the SessionStart hook syncs in the background, the hourly mail-watch and the weekly update push what they write, and `$UKCO cloud sync` syncs by hand.
+   - Plans and limits: Free £0 (local only), Starter £5 a month (1 company, 25 MB), Pro £15 a month (10 companies, 500 MB). The user upgrades at https://ukcompany.vafaill.co.uk/pricing and reads their knowledge at https://ukcompany.vafaill.co.uk/knowledge.
 
 2. **Knowledge collected before setup.** If step 0 found unassigned knowledge, run `$UKCO knowledge adopt` after step 5 to move it under the company.
 
@@ -79,7 +91,9 @@ Never ask the user to paste passwords, tokens or the Companies House authenticat
 
 ## Data (if the user asks)
 
-- All data stays in `$UKCO_HOME` (default `~/.ukco`), one folder per company. `$UKCO companies` lists them and `$UKCO knowledge status` shows the knowledge folder. Deleting `~/.ukco/companies/<slug>/` removes a company; deleting `~/.ukco` removes everything.
+- All data is kept in `$UKCO_HOME` (default `~/.ukco`), one folder per company. `$UKCO companies` lists them and `$UKCO knowledge status` shows the knowledge folder. Deleting `~/.ukco/companies/<slug>/` removes a company locally; deleting `~/.ukco` removes everything local.
+- On Starter or Pro the company folders are also stored at uk-company cloud (`$UKCO cloud status`). Sign-ins are listed, and can be removed, on the website's Account page; `$UKCO logout` signs this computer out and keeps the local copy.
+- **Sync conflicts.** If `cloud sync` reports a CONFLICT, the file changed both here and in the cloud. The cloud copy is saved in `companies/<slug>/.conflicts/<path>.cloud-v<N>`. Merge it into the local file (keep both sides' facts, newest wins on a clash), then run `$UKCO cloud resolve <path>` and `$UKCO cloud push`.
 
 ## Honesty
 

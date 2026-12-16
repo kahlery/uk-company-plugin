@@ -66,7 +66,7 @@ flowchart TD
 2. **Hook:** at session start, a hook prints what is overdue or due in the next 30 days.
 3. **Skill:** your question is matched to a skill (e.g. `vat`, `corporation-tax`); its SKILL.md tells Claude the rules, what to ask and which commands to run. `advisor` routes general questions.
 4. **Script:** numbers never come from memory: `ukco.py` computes them from `data/rates.json`.
-5. **Memory:** the company profile and knowledge live locally in `~/.ukco` (or any `UKCO_HOME`), one folder per company.
+5. **Memory:** the company profile and knowledge live locally in `~/.ukco` (or any `UKCO_HOME`), one folder per company, and on a cloud plan are shared through [uk-company cloud](#cloud-knowledge-shared-brain).
 
 The **daily reminders** email you before every deadline, the **weekly update** keeps rates and rules current from official sources only (locally with an email digest, or in the cloud as a pull request), and the **mail-watch** turns official letters in your inbox into facts and open actions.
 
@@ -93,7 +93,7 @@ Tell Claude: **"UK şirketimi kur, şirket numaram 12345678"** ("set up my UK co
 2. Calendar reminders.
 3. The weekly update and the hourly mail-watch.
 
-Everything is stored locally in `~/.ukco` (see [Data](#data)). If the hourly mail-watch ran before setup, setup moves what it found under the company (`ukco knowledge adopt`).
+The first setup opens [ukcompany.vafaill.co.uk](https://ukcompany.vafaill.co.uk) in your browser to sign in (see [Cloud knowledge](#cloud-knowledge-shared-brain)); you can skip it and stay local. Everything is stored in `~/.ukco` (see [Data](#data)). If the hourly mail-watch ran before setup, setup moves what it found under the company (`ukco knowledge adopt`).
 
 If you have a free Companies House API key, all the dates are pulled automatically:
 
@@ -243,17 +243,40 @@ Local files live in `~/.ukco/` (override with `UKCO_HOME`): one folder per compa
 
 ## Data
 
-All company data is stored **locally**, in `~/.ukco` (override with `UKCO_HOME`), one folder per company under `companies/<slug>/`:
+All company data is kept in `~/.ukco` (override with `UKCO_HOME`), one folder per company under `companies/<slug>/`:
 - the company profile (name, number, dates, VAT/PAYE settings, directors' names, deadlines you marked done);
 - the company knowledge built by mail-watch and the weekly update (INDEX and topic files: current facts, due dates, references such as UTR / VAT number / PAYE reference, short history lines);
 - the mail-watch log (message id, date, sender address, subject, topic, action), the ids of messages already processed, the time of the last check and alerts;
 - the bookkeeping ledger and categorisation rules, generated documents (accounts, dividend paperwork, registers, `.ics` files), the weekly-update state and logs.
 
-Nothing is uploaded to any server run by the plugin. Email bodies, links, passwords, one-time codes, card numbers and full bank account numbers are never stored.
+On the **Free** plan, or without signing in, nothing is uploaded. Email bodies, links, passwords, one-time codes, card numbers and full bank account numbers are never stored.
 
 **Deleting data:** `ukco knowledge delete <topic>` deletes a knowledge topic; deleting `~/.ukco/companies/<slug>/` removes a company; deleting `~/.ukco` removes everything. Uninstall the scheduled jobs with `bash scripts/schedule-mailwatch.sh uninstall`, `bash scripts/schedule-weekly.sh uninstall` and `bash scripts/schedule-reminders.sh uninstall`.
 
-Versions 0.4 to 0.6 could also keep this data on an optional hosted service. That was removed in 0.7.0; the code is in the git history.
+## Cloud knowledge (shared brain)
+
+[ukcompany.vafaill.co.uk](https://ukcompany.vafaill.co.uk) keeps each company folder in the cloud, so every computer and Claude Code cloud session you sign in works from the same company knowledge. You can also sign in on the website to browse and search it.
+
+| Plan | Price | Cloud storage | Companies in the cloud |
+|---|---|---|---|
+| Free | £0 | none: local only | – |
+| Starter | £5 a month | 25 MB | 1 |
+| Pro | £15 a month | 500 MB | 10 |
+
+- **Sign-in:** the first `/uk-company:setup` runs `ukco login`, which opens the website in your browser. You sign in (or create a free account) and approve the code shown in Claude Code. The plugin then keeps a token that you can remove at any time on the website's Account page. It is stored in the macOS Keychain, or in `~/.ukco/credentials.json` (mode 600) elsewhere. Nothing is pasted into the chat.
+- **Sync:** on Starter or Pro, the SessionStart hook syncs in the background, the hourly mail-watch and the weekly update push what they write, and `ukco cloud sync` syncs by hand. Files are versioned: a file changed both on this computer and in the cloud is never overwritten. The cloud copy is saved under `companies/<slug>/.conflicts/`, and you merge it, then run `ukco cloud resolve <path>`.
+- **Limits:** over a plan's limit, the cloud copy stays readable but new uploads are refused until you upgrade or remove files.
+
+```bash
+ukco login                 # opens the browser; --start / --wait for non-interactive use
+ukco whoami                # account, plan and usage
+ukco cloud status          # last sync and local changes
+ukco cloud sync            # pull, then push (--all for every company)
+ukco cloud resolve         # list conflicts; with a path, mark it merged
+ukco logout                # sign this computer out (local copy stays)
+```
+
+The website's source is in [`web/`](web/) (SvelteKit, Stripe Checkout, SQLite). See [`web/README.md`](web/README.md) to run or deploy it.
 
 ## Limits
 
