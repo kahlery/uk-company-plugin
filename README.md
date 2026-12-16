@@ -2,7 +2,11 @@
 
 # uk-company: a Claude Code plugin for UK limited companies
 
-A "virtual accountant" plugin for UK limited companies. It covers bookkeeping, annual accounts, corporation tax, VAT, payroll, dividends, director tax and Companies House filings. It also tracks every deadline and adds them to Apple, Google or Outlook calendars.
+A "virtual accountant" plugin for [Claude Code](https://claude.com/claude-code) for directors of UK limited companies. It covers bookkeeping, annual accounts, corporation tax, VAT, payroll, dividends, director tax and Companies House filings. It tracks every deadline, adds them to Apple, Google or Outlook calendars and can email you before each one. Optional jobs keep tax rates and rules up to date from official sources and turn official letters in your Gmail into facts and open actions.
+
+It prepares figures, documents and filing steps. It never files, submits or pays anything for you, and it is not professional advice.
+
+The plugin is free and keeps everything on your computer (`~/.ukco`). An optional cloud plan at [ukcompany.vafaill.co.uk](https://ukcompany.vafaill.co.uk) (Starter £5 a month, Pro £15 a month) shares your company knowledge between your computers and Claude Code cloud sessions, and lets you read it on the website. See [Cloud knowledge](#cloud-knowledge-shared-brain).
 
 ## See it in action
 
@@ -283,6 +287,14 @@ ukco cloud sync            # pull, then push (--all for every company)
 ukco cloud resolve         # list conflicts; with a path, mark it merged
 ukco logout                # sign this computer out (local copy stays)
 ```
+
+### Cloud knowledge site
+
+[ukcompany.vafaill.co.uk](https://ukcompany.vafaill.co.uk) introduces the plugin, sells the cloud plans and shows your synced company knowledge. The screenshots use the made-up Example Ltd.
+
+| Home | Plans | Company knowledge |
+|---|---|---|
+| <img src="assets/site-home.png" alt="Home page of ukcompany.vafaill.co.uk with an example Claude Code conversation" width="300"> | <img src="assets/site-pricing.png" alt="Plans page: Free, Starter and Pro" width="300"> | <img src="assets/site-knowledge.png" alt="Knowledge page showing the INDEX of the made-up Example Ltd" width="300"> |
 
 The website's source is in [`web/`](web/) (SvelteKit, Stripe Checkout, SQLite). See [`web/README.md`](web/README.md) to run or deploy it.
 
