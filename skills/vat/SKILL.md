@@ -12,6 +12,7 @@ UKCO="python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ukco.py"   # fallback: ../../scripts
 ## Registration
 
 - **Compulsory** when taxable turnover in the last rolling 12 months exceeds £90,000, or is expected to exceed it in the next 30 days alone. Register within 30 days of the end of the month in which the threshold was crossed.
+- **Overseas services bought by a non-registered company:** until 31 March 2027 their value (reverse charge services) counts towards the threshold. From 1 April 2027 the reverse charge applies only if the UK customer is VAT registered; otherwise the overseas supplier must charge UK VAT, so these purchases stop counting and may cost 20% more (subject to Finance Bill 2026-27) (https://www.gov.uk/government/publications/revenue-and-customs-brief-17-2026-vat-reverse-charge-on-services-received-from-abroad).
 - **Voluntary** registration makes sense if customers are VAT-registered businesses, or the company has significant VAT costs.
 - After registering, the company can reclaim VAT incurred before registration: goods still held, bought in the last 4 years; services from the last 6 months.
 - Deregistration is possible below £88,000.

@@ -29,7 +29,7 @@ Figures are those in `data/rates.json`. Confirm anything listed under `_verify` 
 - Flat rate scheme: turnover ≤ £150k. Limited cost trader rate: 16.5%.
 - Cash accounting and annual accounting schemes: turnover ≤ £1.35m.
 - Return and payment are due 1 month + 7 days after the period end. MTD software is mandatory.
-- Overseas B2B services are subject to the reverse charge.
+- Overseas B2B services are subject to the reverse charge. Until 31 March 2027 a non-registered company must count them towards the £90k threshold. From 1 April 2027 the reverse charge applies only to VAT-registered customers; overseas suppliers must charge UK VAT to non-registered UK businesses (subject to Finance Bill 2026-27) (https://www.gov.uk/government/publications/revenue-and-customs-brief-17-2026-vat-reverse-charge-on-services-received-from-abroad).
 
 ## PAYE
 - Send the FPS on or before payday.
@@ -42,6 +42,7 @@ Figures are those in `data/rates.json`. Confirm anything listed under `_verify` 
 - Confirmation statement: due within 14 days of the review date.
 - Event filings are due within 14 days: AP01, TM01, CH01, AD01, PSC forms. SH01 is due within 1 month.
 - Identity verification is mandatory for directors and PSCs (since 18 November 2025). The 12-month transition for existing companies ended on 17 November 2026; Companies House is now enforcing (penalties, prosecution, future register notes) (https://www.gov.uk/guidance/verifying-your-identity-for-companies-house).
+- Coming: filing restrictions so only identity-verified officers/employees or ACSPs can file anything at Companies House, no sooner than November 2027 with at least 6 months' notice (https://companieshouse.blog.gov.uk/2026/12/11/identity-verification-with-companies-house-one-year-on/). Software-only accounts filing (no WebFiling or paper) from 1 April 2028; the planned P&L filing requirement for small/micro companies is paused (https://www.gov.uk/government/publications/filing-your-companies-house-accounts).
 - A registered email address and an appropriate registered office address are required.
 - Late filing penalties for accounts (private companies):
   - up to 1 month late: £150

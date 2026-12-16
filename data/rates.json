@@ -1,6 +1,6 @@
 {
   "_note": "UK tax rates used by ukco.py. Maintained by the weekly update job (skills/weekly-update) via `ukco.py rates set`. A copy in ~/.ukco/rates.json with a newer _updated date takes precedence.",
-  "_updated": "2026-11-27",
+  "_updated": "2026-12-16",
   "_verified": {
     "2026-27 dividend rates 10.75/35.75/39.35 + £500 allowance": "https://www.gov.uk/tax-on-dividends (checked 2026-11-27)",
     "2026-27 NIC thresholds, LEL £6,708, employment allowance £10,500, Class 1A 15%": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027 (checked 2026-11-27)",
@@ -8,9 +8,12 @@
     "Corporation tax FY2026 19%/25%, limits £50k/£250k, fraction 3/200": "https://www.gov.uk/government/publications/rates-and-allowances-corporation-tax (checked 2026-11-27)",
     "s455 rate 35.75% for loans made on or after 6 April 2026": "https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm61505 (checked 2026-11-27)",
     "Official rate of interest 2026-27 3.75%": "https://www.gov.uk/government/publications/rates-and-allowances-beneficial-loan-arrangements-hmrc-official-rates/beneficial-loan-arrangements-hmrc-official-rates (checked 2026-11-27)",
-    "Companies House fees: confirmation statement £50 online/£110 paper, incorporation £100 online/£124 paper, strike off £13 online": "https://www.gov.uk/government/publications/companies-house-fees/companies-house-fees (checked 2026-11-27)"
+    "Companies House fees: confirmation statement £50 online/£110 paper, incorporation £100 online/£124 paper, strike off £13 online": "https://www.gov.uk/government/publications/companies-house-fees/companies-house-fees (checked 2026-11-27)",
+    "2027-28 income tax bands, dividend rates/£500 allowance, NIC PT/ST/UEL, Employment Allowance £10,500, AIA £1m unchanged; CT FY2027 and FY2028 19%/25%, £50k/£250k, 3/200; VAT thresholds £90k/£88k from April 2027": "https://www.gov.uk/government/publications/budget-2026-overview-of-tax-legislation-and-rates-ootlar/annex-a-rates-and-allowances (checked 2026-12-16)"
   },
-  "_verify": [],
+  "_verify": [
+    "2027-28 official_rate_of_interest (copied from 2026-27; HMRC has not published the 2027-28 rate yet) and s455 rate (tied to the dividend upper rate, unchanged at 35.75%)"
+  ],
   "_changes": [
     {
       "date": "2026-11-27",
@@ -26,6 +29,74 @@
       "old": 6500,
       "new": 6708,
       "source": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027"
+    },
+    {
+      "date": "2026-12-16",
+      "path": "years.2027-28",
+      "old": null,
+      "new": {
+        "personal_allowance": 12570,
+        "pa_taper_threshold": 100000,
+        "basic_rate_band": 37700,
+        "additional_rate_threshold": 125140,
+        "income_tax": {
+          "basic": 0.2,
+          "higher": 0.4,
+          "additional": 0.45
+        },
+        "dividend_allowance": 500,
+        "dividend_tax": {
+          "basic": 0.1075,
+          "higher": 0.3575,
+          "additional": 0.3935
+        },
+        "personal_savings_allowance": {
+          "basic": 1000,
+          "higher": 500,
+          "additional": 0
+        },
+        "employee_nic": {
+          "primary_threshold": 12570,
+          "upper_earnings_limit": 50270,
+          "main_rate": 0.08,
+          "upper_rate": 0.02
+        },
+        "employer_nic": {
+          "secondary_threshold": 5000,
+          "rate": 0.15,
+          "employment_allowance": 10500
+        },
+        "lower_earnings_limit": 6708,
+        "s455_rate": 0.3575,
+        "official_rate_of_interest": 0.0375,
+        "mileage": {
+          "car_first_10000": 0.55,
+          "car_after": 0.25,
+          "motorcycle": 0.24,
+          "bicycle": 0.2
+        },
+        "trivial_benefit_limit": 50,
+        "trivial_benefit_director_annual_cap": 300,
+        "annual_investment_allowance": 1000000
+      },
+      "source": "https://www.gov.uk/government/publications/budget-2026-overview-of-tax-legislation-and-rates-ootlar/annex-a-rates-and-allowances",
+      "note": "2027-28 created from 2026-27; Budget 2026 OOTLAR Annex A (announced 28 Oct 2026, subject to legislation) keeps income tax bands, dividend rates/allowance, NIC thresholds/rates, Employment Allowance and AIA unchanged"
+    },
+    {
+      "date": "2026-12-16",
+      "path": "years.2027-28.lower_earnings_limit",
+      "old": 6708,
+      "new": 6916,
+      "source": "https://www.gov.uk/government/publications/budget-2026-overview-of-tax-legislation-and-rates-ootlar/budget-2026-overview-of-tax-legislation-and-rates-ootlar",
+      "note": "LEL £133/week (£6,916/yr) from 6 April 2027; announced 28 Oct 2026, subject to legislation"
+    },
+    {
+      "date": "2026-12-16",
+      "path": "years.2027-28.mileage.car_after",
+      "old": 0.25,
+      "new": 0.35,
+      "source": "https://www.gov.uk/government/publications/budget-2026-overview-of-tax-legislation-and-rates-ootlar/budget-2026-overview-of-tax-legislation-and-rates-ootlar",
+      "note": "AMAP above 10,000 miles 25p -> 35p from 6 April 2027; announced 27 Oct 2026, to be set by statutory instrument"
     }
   ],
   "corporation_tax": {
@@ -127,6 +198,51 @@
       "mileage": {
         "car_first_10000": 0.55,
         "car_after": 0.25,
+        "motorcycle": 0.24,
+        "bicycle": 0.2
+      },
+      "trivial_benefit_limit": 50,
+      "trivial_benefit_director_annual_cap": 300,
+      "annual_investment_allowance": 1000000
+    },
+    "2027-28": {
+      "personal_allowance": 12570,
+      "pa_taper_threshold": 100000,
+      "basic_rate_band": 37700,
+      "additional_rate_threshold": 125140,
+      "income_tax": {
+        "basic": 0.2,
+        "higher": 0.4,
+        "additional": 0.45
+      },
+      "dividend_allowance": 500,
+      "dividend_tax": {
+        "basic": 0.1075,
+        "higher": 0.3575,
+        "additional": 0.3935
+      },
+      "personal_savings_allowance": {
+        "basic": 1000,
+        "higher": 500,
+        "additional": 0
+      },
+      "employee_nic": {
+        "primary_threshold": 12570,
+        "upper_earnings_limit": 50270,
+        "main_rate": 0.08,
+        "upper_rate": 0.02
+      },
+      "employer_nic": {
+        "secondary_threshold": 5000,
+        "rate": 0.15,
+        "employment_allowance": 10500
+      },
+      "lower_earnings_limit": 6916,
+      "s455_rate": 0.3575,
+      "official_rate_of_interest": 0.0375,
+      "mileage": {
+        "car_first_10000": 0.55,
+        "car_after": 0.35,
         "motorcycle": 0.24,
         "bicycle": 0.2
       },
