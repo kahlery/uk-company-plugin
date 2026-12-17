@@ -54,6 +54,10 @@ printf 'date,amount\n2026-01-01,12.50\n' >"$T/bank.csv"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/drive")" = 303 ] && ok "signed out: /drive redirects to sign-in" || fail "signed out /drive"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/drive/file/AAAAAAAAAAAAAAAAAAAAAA")" = 401 ] && ok "signed out: no downloads" || fail "signed out download"
 
+# An administrator's complimentary plan (plan_override) is the effective plan, Drive included.
+sql "UPDATE users SET plan_override = 'pro' WHERE email = 'olive@example.com'" >/dev/null
+[ "$(get olive /drive)" = 200 ] && grep -q "of 10 GB" "$T/out.html" && ok "complimentary Pro plan gets the 10 GB Drive" || fail "plan_override"
+sql "UPDATE users SET plan_override = NULL WHERE email = 'olive@example.com'" >/dev/null
 set_plan starter olive
 # ---------------------------------------------------------------- upload, list, download
 [ "$(up olive "$T/letter.pdf" general "HMRC letter.pdf")" = 201 ] && ok "upload a PDF to General" || fail "upload pdf"
