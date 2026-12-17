@@ -3,9 +3,13 @@
 // Stripe price ID in the environment variable named by `stripePriceEnv`.
 
 const MB = 1024 * 1024;
+const GB = 1024 * MB;
+
+/** The largest single document UK Company Drive accepts, on every plan. */
+export const DRIVE_MAX_FILE_BYTES = 100 * MB;
 
 /** @typedef {{ id: string, name: string, price: string, period: string, summary: string, cloud: boolean,
- *   companies: number, storageBytes: number, seats: number, stripePriceEnv: string | null, features: string[] }} Plan */
+ *   companies: number, storageBytes: number, driveBytes: number, seats: number, stripePriceEnv: string | null, features: string[] }} Plan */
 
 /** @type {Plan[]} */
 export const PLANS = [
@@ -18,6 +22,7 @@ export const PLANS = [
 		cloud: false,
 		companies: 0,
 		storageBytes: 0,
+		driveBytes: 0,
 		seats: 1,
 		stripePriceEnv: null,
 		features: ['Every plugin skill and calculator', 'Local knowledge only (~/.ukco), readable on this site from your computer', 'Just you (1 person)']
@@ -31,9 +36,10 @@ export const PLANS = [
 		cloud: true,
 		companies: 1,
 		storageBytes: 25 * MB,
+		driveBytes: 1 * GB,
 		seats: 3,
 		stripePriceEnv: 'STRIPE_PRICE_STARTER',
-		features: ['1 company', '25 MB of cloud knowledge', 'Up to 3 people in your workspace', 'Sync from any computer or Claude cloud session', 'Browse knowledge on the website']
+		features: ['1 company', '25 MB of cloud knowledge', 'UK Company Drive: 1 GB for documents', 'Up to 3 people in your workspace', 'Sync from any computer or Claude cloud session', 'Browse knowledge on the website']
 	},
 	{
 		id: 'pro',
@@ -44,11 +50,15 @@ export const PLANS = [
 		cloud: true,
 		companies: 10,
 		storageBytes: 500 * MB,
+		driveBytes: 10 * GB,
 		seats: 10,
 		stripePriceEnv: 'STRIPE_PRICE_PRO',
-		features: ['Up to 10 companies', '500 MB of cloud knowledge', 'Up to 10 people in your workspace', 'Sync from any computer or Claude cloud session', 'Browse and search knowledge on the website']
+		features: ['Up to 10 companies', '500 MB of cloud knowledge', 'UK Company Drive: 10 GB for documents', 'Up to 10 people in your workspace', 'Sync from any computer or Claude cloud session', 'Browse and search knowledge on the website']
 	}
 ];
+
+/** Drive storage in words: "Not included" or "1 GB". @param {Plan} plan */
+export const driveLabel = (plan) => (plan.driveBytes > 0 ? formatBytes(plan.driveBytes) : 'Not included');
 
 /** @param {string | null | undefined} id */
 export function planById(id) {
@@ -68,6 +78,10 @@ export const seatsLabel = (plan) => (plan.seats <= 1 ? 'Just you' : `Up to ${pla
 export function formatBytes(bytes) {
 	if (bytes < 1024) return `${bytes} bytes`;
 	if (bytes < MB) return `${(bytes / 1024).toFixed(1)} KB`;
-	const mb = bytes / MB;
-	return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+	if (bytes < GB) {
+		const mb = bytes / MB;
+		return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+	}
+	const gb = bytes / GB;
+	return `${Number.isInteger(gb) ? gb : gb.toFixed(2).replace(/0$/, '')} GB`;
 }

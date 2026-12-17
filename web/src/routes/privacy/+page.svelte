@@ -18,6 +18,7 @@
 	<ul>
 		<li>your email address and a scrypt hash of your password;</li>
 		<li>the company knowledge files your plugin uploads on a paid plan (profile, knowledge notes, ledger, update notes). These can include personal data about you and the people in your company, such as directors, shareholders and employees;</li>
+		<li>on Starter and Pro, the documents you or your workspace members put in <strong>UK Company Drive</strong> (for example letters from HMRC or Companies House, receipts, invoices, bank statements and signed accounts), with their names, sizes, folders and who uploaded them. They are stored on our server in the same hosting location as the rest of the service’s data;</li>
 		<li>your plan, your Stripe customer and subscription IDs and the state of your subscription. Card details are handled by Stripe and never reach us;</li>
 		<li>a session cookie that keeps you signed in, and the names of the plugin sign-ins you approve and when they were last used;</li>
 		<li>your IP address, used for a short time to limit repeated sign-in and sign-up attempts, and in our server logs.</li>
@@ -36,7 +37,7 @@
 		<li><strong>To send you emails about your account</strong> (for example changes to prices or these terms): to perform our contract with you. We do not send marketing emails.</li>
 	</ul>
 	<p>
-		Where your knowledge files contain personal data about other people, you decide what to upload, and the workspace owner decides who can see it. We store it on your behalf only to
+		Where your knowledge files or Drive documents contain personal data about other people, you decide what to upload, and the workspace owner decides who can see it. We store it on your behalf only to
 		provide the service.
 	</p>
 
@@ -54,6 +55,7 @@
 	<h2 id="how-long">How long we keep it</h2>
 	<ul>
 		<li>Your account and knowledge files: while you have an account. When you ask us to close your account, we delete them within 30 days.</li>
+		<li>UK Company Drive documents: until you or the workspace owner delete them, or the owner deletes the workspace’s cloud data. When you ask us to close your account, we delete the documents in your workspace within 30 days. You can ask us to delete them at any time.</li>
 		<li>Sign-in sessions: up to 30 days. Plugin sign-ins: until you remove them or close your account.</li>
 		<li>Billing records: kept by us and Stripe for 6 years after the end of the financial year they relate to, as UK law requires.</li>
 		<li>Backups and server logs: up to <strong>[To review]</strong> days, then overwritten.</li>
@@ -61,7 +63,8 @@
 
 	<h2 id="security">Keeping it safe</h2>
 	<p>
-		Knowledge files are only readable by the members of the workspace they belong to and by the plugin sign-ins those members approved.
+		Knowledge files and Drive documents are only readable by the members of the workspace they belong to and by the plugin sign-ins those members approved.
+		Everyone in a workspace can see its Drive documents. We do not open, read or analyse your documents; the server only stores them and sends them to the members who ask for them.
 		If you join someone else’s workspace, its owner and other members can see your email address and the knowledge you add to it. You can remove a plugin sign-in on the Account
 		page. All traffic uses HTTPS. Passwords are stored only as a scrypt hash.
 	</p>

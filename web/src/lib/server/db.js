@@ -89,6 +89,31 @@ CREATE TABLE IF NOT EXISTS admin_audit (
 	new TEXT,
 	at INTEGER NOT NULL
 );
+-- UK Company Drive: the documents themselves are files on disk (DRIVE_DIR/<workspace id>/<id>), never named after
+-- anything a user typed; this is their metadata. company is a company slug or 'general'; folder is '' or a
+-- path like 'HMRC/2025' inside it. Every folder, including each ancestor, has a row in drive_folders.
+CREATE TABLE IF NOT EXISTS drive_files (
+	id TEXT PRIMARY KEY,
+	workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+	company TEXT NOT NULL,
+	folder TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+	name TEXT NOT NULL COLLATE NOCASE,
+	size INTEGER NOT NULL,
+	mime TEXT NOT NULL,
+	sha256 TEXT NOT NULL,
+	uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	UNIQUE (workspace_id, company, folder, name)
+);
+CREATE INDEX IF NOT EXISTS drive_files_recent ON drive_files(workspace_id, updated_at);
+CREATE TABLE IF NOT EXISTS drive_folders (
+	workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+	company TEXT NOT NULL,
+	path TEXT NOT NULL COLLATE NOCASE,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (workspace_id, company, path)
+);
 CREATE TABLE IF NOT EXISTS stripe_events (
 	id TEXT PRIMARY KEY,
 	received_at INTEGER NOT NULL

@@ -33,6 +33,10 @@ Reference: `references/uk-rules.md` in this skill's directory. Read it when answ
 4. **Recent and upcoming law changes.** Current figures live in `data/rates.json`, and the items listed under `_verify` there should be confirmed on gov.uk. If WebSearch/WebFetch is available and the question depends on a rate or a rule that may have changed (after a Budget, or in April), check gov.uk before answering and say so. If a rate in `rates.json` is wrong, offer to update the file.
 5. **Never submit, pay or file on the user's behalf** without explicit confirmation. Prepare everything and tell them exactly where to click or what to enter.
 
+## Official letters and documents
+
+When the user shares an official letter (HMRC, Companies House, a bank) or a receipt as a file, explain what it means and what to do, record the facts in the company knowledge, and then file the file in **UK Company Drive** if their plan has it: `$UKCO drive put "<file>" --company <slug> --folder HMRC` (or `"Companies House"`, `Bank`, `Receipts`, ...). Exit code 3 means no Drive on this plan or not signed in: mention once that Starter and Pro include it and continue. See the bookkeeping skill for details.
+
 ## Compliance health check (offer this annually or on request)
 
 Go through each item and give it a ✅, ⚠️ or ❌:

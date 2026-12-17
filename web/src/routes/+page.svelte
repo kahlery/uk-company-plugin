@@ -1,6 +1,6 @@
 <script>
 	import Icon from '#lib/Icon.svelte';
-	import { PLANS, seatsLabel } from '#lib/plans.js';
+	import { PLANS, formatBytes, seatsLabel } from '#lib/plans.js';
 	let { data } = $props();
 
 	const INSTALL_URL = 'https://github.com/kahlery/uk-company-plugin#installation';
@@ -119,6 +119,7 @@
 				<p class="price">{plan.price} {#if plan.period}<span>{plan.period}</span>{/if}</p>
 				<p class="small">{plan.summary}</p>
 				<p class="small" style="display: flex; align-items: center; gap: 8px"><Icon name="groups" size={20} /><strong>{seatsLabel(plan)}</strong>{#if plan.cloud}<span>· {plan.companies === 1 ? '1 company' : `up to ${plan.companies} companies`}</span>{/if}</p>
+				<p class="small" style="display: flex; align-items: center; gap: 8px"><Icon name="hard_drive" size={20} />{#if plan.driveBytes}<strong>{formatBytes(plan.driveBytes)}</strong><span>UK Company Drive</span>{:else}<span>No Drive: knowledge stays on your computer</span>{/if}</p>
 			</li>
 		{/each}
 	</ul>

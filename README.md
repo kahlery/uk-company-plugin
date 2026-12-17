@@ -272,11 +272,11 @@ On the **Free** plan, or without signing in, nothing is uploaded. Email bodies, 
 
 [ukcompany.vafaill.co.uk](https://ukcompany.vafaill.co.uk) keeps each company folder in the cloud, so every computer and Claude Code cloud session you sign in works from the same company knowledge. You can also sign in on the website to browse and search it.
 
-| Plan | Price | Cloud storage | Companies in the cloud | People in the workspace |
-|---|---|---|---|---|
-| Free | £0 | none: local only | – | just you |
-| Starter | £5 a month | 25 MB | 1 | up to 3 |
-| Pro | £15 a month | 500 MB | 10 | up to 10 |
+| Plan | Price | Cloud storage | UK Company Drive | Companies in the cloud | People in the workspace |
+|---|---|---|---|---|---|
+| Free | £0 | none: local only | – | – | just you |
+| Starter | £5 a month | 25 MB | 1 GB | 1 | up to 3 |
+| Pro | £15 a month | 500 MB | 10 GB | 10 | up to 10 |
 
 - **Sign-in:** the first `/uk-company:setup` runs `ukco login`, which opens the website in your browser. You sign in (or create a free account) and approve the code shown in Claude Code. The plugin then keeps a token that you can remove at any time on the website's Account page. It is stored in the macOS Keychain, or in `~/.ukco/credentials.json` (mode 600) elsewhere. Nothing is pasted into the chat.
 - **Sync:** on Starter or Pro, the SessionStart hook syncs in the background, the hourly mail-watch and the weekly update push what they write, and `ukco cloud sync` syncs by hand. Files are versioned: a file changed both on this computer and in the cloud is never overwritten. The cloud copy is saved under `companies/<slug>/.conflicts/`, and you merge it, then run `ukco cloud resolve <path>`.
@@ -296,6 +296,27 @@ ukco cloud workspaces      # workspaces you belong to (* = in use)
 ukco cloud use <id>        # work in another workspace (or: personal)
 ukco logout                # sign this computer out (local copy stays)
 ```
+
+### UK Company Drive (Starter and Pro)
+
+Next to the knowledge (Markdown notes the plugin writes), each workspace has **UK Company Drive** for the company's
+real documents: letters from HMRC and Companies House, receipts, invoices, bank statements, signed accounts, as PDFs,
+photos or spreadsheets of up to 100 MB each. Open it on the website under **Drive**: one folder per company plus
+General, suggested folders (Companies House, HMRC, Bank, Receipts, Invoices, Accounts, Payroll, Contracts), drag and
+drop upload, PDF and image preview, search, list and grid views. Everyone in the workspace can upload, rename and move;
+only the owner deletes. When Claude processes a letter or receipt you give it, it files the document here
+(bookkeeping and advisor skills). Over the plan's storage, documents stay readable but uploads stop.
+
+```bash
+ukco drive ls [acme-ltd/HMRC]                                     # usage and folders, or one folder
+ukco drive put letter.pdf --company acme-ltd --folder HMRC         # --company general, --name, --replace (owner)
+ukco drive get acme-ltd/HMRC/letter.pdf --out ~/Downloads          # or by id
+ukco drive rm <id | path>                                          # owner only
+ukco drive mkdir acme-ltd/Bank/2026
+```
+
+`ukco drive` exits with code 3 when you are not signed in or the plan has no Drive (or no room), so scripts and skills
+can skip it.
 
 ### Open the knowledge on this computer (any plan)
 
