@@ -2,6 +2,7 @@
 	import '#lib/app.css';
 	import Icon from '#lib/Icon.svelte';
 	import WorkspaceMenu from '#lib/ui/WorkspaceMenu.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
 	import { page } from '$app/state';
 
 	let { data, children } = $props();
@@ -11,6 +12,9 @@
 	// The knowledge browser uses the full width for its two panes.
 	const wide = $derived(/^\/(knowledge|local|drive)(\/|$)/.test(page.url.pathname));
 	const home = $derived(data.user ? '/dashboard' : '/');
+	// The footer shows only on the landing page; elsewhere the lion logo opens the same details in a dialog.
+	const landing = $derived(page.url.pathname === '/');
+	let infoOpen = $state(false);
 
 	const nav = $derived(
 		data.user
@@ -34,7 +38,7 @@
 
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <nav class="nav-rail" aria-label="Menu">
-	<a href={home} class="rail-logo"><img src="/logo.svg" alt="" width="44" height="44" /><span class="visually-hidden">uk-company home</span></a>
+	<button type="button" class="rail-logo" aria-haspopup="dialog" onclick={() => (infoOpen = true)}><img src="/logo.svg" alt="" width="44" height="44" /><span class="visually-hidden">About uk-company and VAFAILL LTD</span></button>
 	<ul class="rail-items">
 		{#each nav as item (item.href)}
 			{@const on = current(item.href, item.also)}
@@ -55,8 +59,8 @@
 </nav>
 <div class="app-body">
 	<header class="top-bar" class:wide>
+		<button type="button" class="brand-mark-button" aria-haspopup="dialog" onclick={() => (infoOpen = true)}><img class="brand-mark" src="/logo.svg" alt="" width="32" height="32" /><span class="visually-hidden">About uk-company and VAFAILL LTD</span></button>
 		<a class="brand" href={home}>
-			<img class="brand-mark" src="/logo.svg" alt="" width="32" height="32" />
 			<span class="brand-name">uk-company <small>cloud knowledge</small></span>
 		</a>
 		<span class="chip small neutral beta">Beta</span>
@@ -68,8 +72,49 @@
 	<main id="main-content" class:wide>
 		{@render children()}
 	</main>
-	<footer class="site-footer" class:wide>
-		<div class="footer-inner">
+	{#if landing}
+		<footer class="site-footer">
+			<div class="footer-inner">
+				<nav class="footer-nav" aria-label="Footer">
+					<div>
+						<h2 class="footer-heading">Product</h2>
+						<ul>
+							<li><a href="/">About uk-company</a></li>
+							<li><a href="/pricing">Plans</a></li>
+							<li><a href="https://github.com/kahlery/uk-company-plugin#installation">Install the plugin</a></li>
+							<li><a href="https://github.com/kahlery/uk-company-plugin">Plugin source</a></li>
+						</ul>
+					</div>
+					<div>
+						<h2 class="footer-heading">Legal</h2>
+						<ul>
+							<li><a href="/terms">Terms</a></li>
+							<li><a href="/privacy">Privacy</a></li>
+						</ul>
+					</div>
+					<div>
+						<h2 class="footer-heading">Company</h2>
+						<ul>
+							<li><a href="mailto:berkay.aslan@vafaill.co.uk">Contact</a></li>
+							<li><a href="https://vafaill.co.uk">VAFAILL LTD</a></li>
+						</ul>
+					</div>
+				</nav>
+				<hr class="footer-rule" />
+				<div class="footer-meta">
+					<img src="/logo.svg" alt="" width="32" height="32" />
+					<p>Run by VAFAILL LTD. uk-company is an independent tool and is not part of, or endorsed by, GOV.UK, HMRC or Companies House.</p>
+					<p class="small">VAFAILL LTD is a company registered in England and Wales, company number 15031213. Registered office: Office 403, Screenworks, 22 Highbury Grove, London N5 2ER, United Kingdom.</p>
+					<p class="small">© {new Date().getFullYear()} VAFAILL LTD</p>
+				</div>
+			</div>
+		</footer>
+	{/if}
+</div>
+
+<Dialog bind:open={infoOpen} title="About uk-company" id="site-info">
+	<div class="site-info">
+		<div class="footer-inner in-dialog">
 			<nav class="footer-nav" aria-label="Footer">
 				<div>
 					<h2 class="footer-heading">Product</h2>
@@ -103,5 +148,6 @@
 				<p class="small">© {new Date().getFullYear()} VAFAILL LTD</p>
 			</div>
 		</div>
-	</footer>
-</div>
+	</div>
+	{#snippet actions()}<button class="button text" onclick={() => (infoOpen = false)}>Close</button>{/snippet}
+</Dialog>
