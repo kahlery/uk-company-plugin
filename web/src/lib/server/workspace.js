@@ -2,7 +2,7 @@
 // to a workspace; the workspace's plan is its owner's plan. Every query here is scoped by membership.
 import { getDb, now, ensurePersonalWorkspaces, defaultWorkspaceName } from './db.js';
 import { randomToken, sha256 } from './auth.js';
-import { planById } from '#lib/plans.js';
+import { PLANS, planById } from '#lib/plans.js';
 
 export const WS_COOKIE = 'ukco_ws';
 export const INVITE_DAYS = 7;
@@ -21,7 +21,10 @@ const shape = (r, userId) => ({
 	personal: Number(r.owner_id) === userId
 });
 
-const SELECT = `SELECT w.id, w.name, w.owner_id, o.email AS owner_email, o.plan, m.role
+// The workspace's plan is its owner's effective plan: an administrator's override wins over the paid one.
+const PLAN_IDS = `(${PLANS.map((p) => `'${p.id}'`).join(', ')})`;
+const OWNER_PLAN = `CASE WHEN o.plan_override IN ${PLAN_IDS} THEN o.plan_override ELSE o.plan END AS plan`;
+const SELECT = `SELECT w.id, w.name, w.owner_id, o.email AS owner_email, ${OWNER_PLAN}, m.role
 	FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id JOIN users o ON o.id = w.owner_id`;
 
 /** The user's own workspace, created if it is missing. @param {number} userId */
@@ -160,7 +163,7 @@ export function inviteByToken(token) {
 	if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
 	const r = /** @type {any} */ (
 		getDb()
-			.prepare('SELECT i.*, w.name, w.owner_id, o.email AS owner_email, o.plan FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id JOIN users o ON o.id = w.owner_id WHERE i.token_hash = ?')
+			.prepare(`SELECT i.*, w.name, w.owner_id, o.email AS owner_email, ${OWNER_PLAN} FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id JOIN users o ON o.id = w.owner_id WHERE i.token_hash = ?`)
 			.get(sha256(token))
 	);
 	if (!r) return null;

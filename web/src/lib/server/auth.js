@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { ensurePersonalWorkspaces, getDb, now } from './db.js';
+import { effectivePlanId } from '#lib/plans.js';
 
 export const SESSION_COOKIE = 'ukco_session';
 const SESSION_DAYS = 30;
@@ -46,6 +47,13 @@ export function validEmail(/** @type {string} */ e) {
 	return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 }
 
+/** A user row as the rest of the site sees it: `plan` is the effective plan (an administrator's override wins),
+ * `paid_plan` the one paid for with Stripe. @param {any} row */
+export function withEffectivePlan(row) {
+	if (!row) return row;
+	return { ...row, paid_plan: row.plan, plan: effectivePlanId(row.plan_override, row.plan), is_admin: Number(row.is_admin) === 1 };
+}
+
 // ---------------------------------------------------------------- web sessions
 /** @param {number} userId */
 export function createSession(userId) {
@@ -62,7 +70,7 @@ export function userFromSession(id) {
 	const row = /** @type {any} */ (
 		db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ? AND s.expires_at > ?').get(sha256(id), now())
 	);
-	return row ?? null;
+	return row ? withEffectivePlan(row) : null;
 }
 
 /** @param {string | undefined} id */
@@ -103,7 +111,7 @@ export function userFromBearer(request) {
 	);
 	if (!row) return null;
 	db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(now(), row.token_id);
-	return row;
+	return withEffectivePlan(row);
 }
 
 // ---------------------------------------------------------------- simple in-memory rate limit

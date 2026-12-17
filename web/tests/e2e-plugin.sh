@@ -224,5 +224,44 @@ for u in / /pricing /terms /privacy /local /sign-in /create-account; do [ "$(cur
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/workspace")" = 303 ] && ok "public pages; /workspace needs sign-in" || fail "/workspace signed out"
 curl -s "$B/pricing" | grep -q "Up to 10 people" && ok "pricing shows seats" || fail "pricing seats"
 
+# ---------------------------------------------------------------- administrators and complimentary plans
+EVEID=$(sql "SELECT id FROM users WHERE email = 'eve@example.com'")
+me_plan() { curl -s -H "Authorization: Bearer $EVE" "$B/api/v1/me" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['plan']['id'], d['account_plan'])"; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$B/admin")" = 404 ] && ok "admin: signed out gets 404" || fail "admin signed out"
+[ "$(get eve /admin)" = 404 ] && ok "admin: non-admin gets 404" || fail "admin non-admin page"
+[ "$(post eve /admin?/plan "user=$EVEID&plan=pro")" = 404 ] && ok "admin: non-admin action gets 404" || fail "admin non-admin action"
+[ "$(post eve /account?/adminPlan plan=pro)" = 404 ] && ok "admin: non-admin account control gets 404" || fail "admin non-admin account action"
+[ -z "$(sql "SELECT plan_override FROM users WHERE id = ?" "$EVEID")" ] || fail "non-admin changed a plan"
+get eve /dashboard >/dev/null; grep -q 'href="/admin"' "$T/out.html" && fail "non-admin sees the Admin menu item" || ok "admin: no menu item for non-admins"
+# dave becomes an administrator (sign-ups are rate limited, so reuse an account)
+ROOTID=$(sql "SELECT id FROM users WHERE email = 'dave@example.com'")
+sql "UPDATE users SET is_admin = 1 WHERE id = ?" "$ROOTID" >/dev/null
+[ "$(get dave /admin)" = 200 ] && grep -q "eve@example.com" "$T/out.html" && ok "admin: admin sees the user list" || fail "admin list"
+get dave /dashboard >/dev/null; grep -q 'href="/admin"' "$T/out.html" && ok "admin: menu item for admins" || fail "admin menu item"
+get dave "/admin?q=eve" >/dev/null; grep -q "eve@example.com" "$T/out.html" && ! grep -q "bob@example.com" "$T/out.html" && ok "admin: search by email" || fail "admin search"
+[ "$(me_plan)" = "free free" ] || fail "eve starts on free"
+[ "$(post eve /workspace?/invite note=x)" = 402 ] || fail "eve cannot invite on free"
+[ "$(post dave /admin?/plan "user=$EVEID&plan=gold")" = 400 ] && ok "admin: unknown plan refused" || fail "admin bad plan"
+[ "$(post dave /admin?/plan "user=$EVEID&plan=pro")" = 200 ] && [ "$(sql "SELECT plan_override FROM users WHERE id = ?" "$EVEID")" = pro ] && ok "admin: sets an override" || fail "admin set"
+[ "$(sql "SELECT admin_id, target_id, action, old, new FROM admin_audit")" = "$ROOTID|$EVEID|plan_override||pro" ] && ok "admin: change kept in admin_audit" || fail "admin audit"
+grep -q "admin $ROOTID set plan_override of user $EVEID: none -> pro" "$T/server.log" && ok "admin: change logged" || fail "admin log"
+[ "$(me_plan)" = "pro pro" ] && ok "override: plugin /me reports the effective plan" || fail "override /me"
+[ "$(post eve /workspace?/invite note=comp)" = 200 ] && ok "override: Free→Pro lifts the seat limit" || fail "override seats"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "Authorization: Bearer $EVE" -H "X-Base-Version: 0" -H "Content-Type: application/octet-stream" --data-binary 'hello' "$B/api/v1/companies/eve-ltd/files/notes.md")" = 200 ] && ok "override: Free→Pro allows cloud storage" || fail "override storage"
+get eve /account >/dev/null; grep -q "Complimentary plan set by an administrator" "$T/out.html" && ok "override: account page says it is complimentary" || fail "override account text"
+curl -s -b "$T/eve.jar" "$B/pricing" | grep -q "You are on this plan" && ok "override: pricing marks the plan" || fail "override pricing"
+sql "UPDATE users SET stripe_customer_id = 'cus_eve' WHERE id = ?" "$EVEID" >/dev/null
+DATABASE_PATH=$T/db.sqlite STRIPE_PRICE_STARTER=price_starter node tests/stripe-subscription.mjs cus_eve active price_starter 2>/dev/null
+DATABASE_PATH=$T/db.sqlite node tests/stripe-subscription.mjs cus_eve canceled 2>/dev/null
+[ "$(sql "SELECT plan, plan_override, subscription_status FROM users WHERE id = ?" "$EVEID")" = "free|pro|canceled" ] && [ "$(me_plan)" = "pro pro" ] \
+  && ok "override: Stripe subscription events do not clear it" || fail "override vs stripe"
+[ "$(post dave /account?/adminPlan plan=starter)" = 200 ] && get dave /account >/dev/null && grep -q "Set by you as administrator" "$T/out.html" && grep -q "Plan (administrator)" "$T/out.html" \
+  && ok "admin: sets own plan on the account page" || fail "admin own plan"
+[ "$(post dave /admin?/plan "user=$EVEID&plan=")" = 200 ] && [ -z "$(sql "SELECT plan_override FROM users WHERE id = ?" "$EVEID")" ] && [ "$(me_plan)" = "free free" ] \
+  && ok "admin: clears an override (back to the paid plan)" || fail "admin clear"
+[ "$(sql "SELECT COUNT(*) FROM admin_audit")" = 3 ] || fail "audit rows"
+sql "UPDATE users SET is_admin = 0 WHERE id = ?" "$ROOTID" >/dev/null
+[ "$(get dave /admin)" = 404 ] && [ "$(post dave /admin?/plan "user=$EVEID&plan=pro")" = 404 ] && ok "admin: removing admin in the database takes effect at once" || fail "admin revoke"
+
 python3 tests/local-bridge.py >"$T/bridge.txt" && ok "local bridge tests ($(grep -c '^ok' "$T/bridge.txt"))" || { cat "$T/bridge.txt"; fail "local bridge"; }
 echo "all passed"

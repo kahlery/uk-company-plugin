@@ -44,6 +44,18 @@ not a government service.
     is never overwritten. Plan limits answer `402` with `plan_required`, `company_limit` or `storage_limit`.
 - **Billing:** Stripe Checkout (subscription mode) and the Stripe customer portal. `POST /api/stripe/webhook` keeps
   the plan in step with the subscription (`checkout.session.completed`, `customer.subscription.*`).
+- **Administrators and complimentary plans** (`src/lib/server/admin.js`, `/admin`): a user with `users.is_admin = 1`
+  can give anyone a plan without payment (`users.plan_override`: `free`, `starter`, `pro` or NULL). The effective plan
+  is the override when set, otherwise the Stripe plan (`users.plan`, which only webhooks change; they never touch the
+  override, so a complimentary plan survives subscription events). It sets limits, seats, storage, the workspace plan
+  and `/api/v1/me`. `/admin` lists users and sets overrides; administrators can also set their own on `/account`.
+  Everyone else gets a 404 for `/admin` and its actions. Each change is logged to stdout and kept in `admin_audit`.
+  Administrators are set **only in the database**; there is no page or API for it:
+
+  ```bash
+  sudo -u ukcompany sqlite3 /var/lib/ukcompany/ukcompany.sqlite "UPDATE users SET is_admin = 1 WHERE email = 'you@example.com';"
+  # remove: ... SET is_admin = 0 ...   (takes effect on the next request)
+  ```
 - **Knowledge browser:** `/knowledge` (companies and search), `/knowledge/:company`, `/knowledge/:company/:path`
   (Markdown rendered with raw HTML escaped, CSV as a table, JSON pretty-printed), `/download/...`. The renderer
   (`src/lib/markdown.js`, `src/lib/viewer.js`, `FileView.svelte`, `FileTable.svelte`) is shared with `/local`.

@@ -14,7 +14,7 @@
 	let { data, form } = $props();
 
 	const over = $derived(data.plan.cloud ? data.usage.bytes > data.plan.storageBytes || data.usage.companies.length > data.plan.companies : false);
-	const snack = $derived(form?.revoked ? (typeof form.revoked === 'string' ? `${form.revoked} was disconnected.` : 'The plugin sign-in was removed.') : null);
+	const snack = $derived(form?.planSaved ? form.planSaved : form?.revoked ? (typeof form.revoked === 'string' ? `${form.revoked} was disconnected.` : 'The plugin sign-in was removed.') : null);
 	/** @type {{ id: number, name: string } | null} */
 	let removing = $state(null);
 	let confirmOpen = $state(false);
@@ -58,9 +58,10 @@
 	<div class="stat-grid">
 		<Card>
 			<p class="caption">{data.workspace.owner ? 'Your plan' : `Plan of ${data.workspace.owner_email}`}</p>
-			<p class="big">{data.plan.name} <span class="small muted">{data.plan.price}{data.plan.period ? ' ' + data.plan.period : ''}</span></p>
+			<p class="big">{data.plan.name} <span class="small muted">{data.comp ? 'complimentary' : `${data.plan.price}${data.plan.period ? ' ' + data.plan.period : ''}`}</span></p>
 			<p class="small muted">
-				{#if data.status === 'canceled'}Subscription ended.
+				{#if data.comp}{data.comp.byYou ? 'Set by you as administrator' : 'Complimentary plan set by an administrator'}.{data.status && data.status !== 'canceled' ? ` Your ${data.comp.paid} subscription is ${data.status}.` : ''}
+				{:else if data.status === 'canceled'}Subscription ended.
 				{:else if data.cancelAt}Cancelled: ends on {dateLong(data.cancelAt)}.
 				{:else if data.status}Subscription {data.status}{data.periodEnd ? `, renews on ${dateLong(data.periodEnd)}` : ''}.
 				{:else if data.workspace.owner}{data.plan.cloud ? '' : 'Knowledge stays on your computer.'}
@@ -85,6 +86,19 @@
 			{/if}
 		</Card>
 	</div>
+	{#if data.admin}
+		<form method="POST" action="?/adminPlan" class="admin-plan" use:enhance={() => ({ update }) => update({ reset: false })}>
+			<label for="admin-plan"><Icon name="verified_user" size={18} />Plan (administrator)</label>
+			<div class="admin-plan-row">
+				<select class="input" id="admin-plan" name="plan">
+					<option value="" selected={!data.admin.override}>None (use paid plan)</option>
+					{#each data.admin.plans as p (p.id)}<option value={p.id} selected={data.admin.override === p.id}>{p.name}</option>{/each}
+				</select>
+				<button class="button tonal small">Set plan</button>
+				<a class="button text small" href="/admin">All users</a>
+			</div>
+		</form>
+	{/if}
 	{#if over}
 		<div class="warning-text" style="margin-top: 16px"><span class="icon" aria-hidden="true">!</span>
 			<span>This workspace’s cloud knowledge is over the {data.plan.name} plan’s limits. You can still read and download it, but the plugin cannot upload more until you choose a bigger plan or remove files.</span>
@@ -131,3 +145,10 @@
 </Dialog>
 
 <Snackbar message={snack} key={form} />
+
+<style>
+	.admin-plan { margin-top: 16px; padding: 12px 16px; border-radius: var(--md-sys-shape-corner-large); box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant); }
+	.admin-plan label { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+	.admin-plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+	.admin-plan select { height: 40px; max-width: 14em; padding: 0 12px; font: var(--md-sys-typescale-body-medium); background: var(--md-sys-color-surface); }
+</style>

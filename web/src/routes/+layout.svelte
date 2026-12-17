@@ -19,7 +19,8 @@
 					{ href: '/knowledge', label: 'Knowledge', icon: 'menu_book' },
 					...(!data.workspace?.cloud ? [{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer' }] : []),
 					{ href: '/workspace', label: 'Workspace', icon: 'groups', also: ['/invite'] },
-					{ href: '/account', label: 'Account', icon: 'account_circle', also: ['/pricing', '/billing', '/device'] }
+					{ href: '/account', label: 'Account', icon: 'account_circle', also: ['/pricing', '/billing', '/device'] },
+					...(data.user.admin ? [{ href: '/admin', label: 'Admin', icon: 'verified_user' }] : [])
 				]
 			: [
 					{ href: '/', label: 'Home', icon: 'home' },
