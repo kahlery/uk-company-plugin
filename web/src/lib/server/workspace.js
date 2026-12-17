@@ -8,7 +8,10 @@ import { deleteAllDrive } from './drive.js';
 export const WS_COOKIE = 'ukco_ws';
 export const INVITE_DAYS = 7;
 
-/** @typedef {{ id: number, name: string, owner_id: number, owner_email: string, role: 'owner' | 'member',
+/** Roles: the owner (billing, plan, renaming, deleting cloud files, changing roles), admins (invite and remove members,
+ * manage the mail list) and members. @typedef {'owner' | 'admin' | 'member'} Role */
+
+/** @typedef {{ id: number, name: string, owner_id: number, owner_email: string, role: Role,
  *   plan: string, personal: boolean }} Workspace */
 
 /** @param {any} r @param {number} userId @returns {Workspace} */
@@ -75,13 +78,18 @@ export function renameWorkspace(ws, name) {
 	return value;
 }
 
-/** @param {number} wsId */
+/** Members, the owner first, then admins; `mail` = on the workspace's mail list. @param {number} wsId */
 export function members(wsId) {
 	return /** @type {any[]} */ (
 		getDb()
-			.prepare('SELECT u.id, u.email, m.role, m.joined_at FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? ORDER BY m.role = \'owner\' DESC, m.joined_at')
+			.prepare(
+				`SELECT u.id, u.email, m.role, m.joined_at, (l.user_id IS NOT NULL) AS mail
+				 FROM workspace_members m JOIN users u ON u.id = m.user_id
+				 LEFT JOIN workspace_mail_list l ON l.workspace_id = m.workspace_id AND l.user_id = m.user_id
+				 WHERE m.workspace_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, m.joined_at`
+			)
 			.all(wsId)
-	).map((r) => ({ id: Number(r.id), email: r.email, role: r.role, joined_at: Number(r.joined_at) }));
+	).map((r) => ({ id: Number(r.id), email: r.email, role: /** @type {Role} */ (r.role), joined_at: Number(r.joined_at), mail: Number(r.mail) === 1 }));
 }
 
 /** @param {number} wsId */
@@ -119,10 +127,18 @@ function requireOwner(ws) {
 	if (ws.role !== 'owner') throw new WorkspaceError(403, 'Only the workspace owner can do this.');
 }
 
+/** The owner or an admin: invites, removing members, the mail list. @param {Workspace} ws */
+export const canManage = (ws) => ws.role === 'owner' || ws.role === 'admin';
+
+/** @param {Workspace} ws */
+function requireManager(ws) {
+	if (!canManage(ws)) throw new WorkspaceError(403, 'Only the workspace owner or an admin can do this.');
+}
+
 /** Creates a single-use invite and returns its token. Only the SHA-256 hash is stored, so the link can be shown
  * once, now, and never again. @param {Workspace} ws @param {number} userId @param {string} note */
 export function createInvite(ws, userId, note) {
-	requireOwner(ws);
+	requireManager(ws);
 	const db = getDb();
 	db.exec('BEGIN IMMEDIATE');
 	try {
@@ -155,7 +171,7 @@ export function createInvite(ws, userId, note) {
 
 /** @param {Workspace} ws @param {number} inviteId */
 export function revokeInvite(ws, inviteId) {
-	requireOwner(ws);
+	requireManager(ws);
 	return getDb().prepare('UPDATE workspace_invites SET revoked_at = ? WHERE id = ? AND workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL').run(now(), inviteId, ws.id).changes > 0;
 }
 
@@ -194,17 +210,74 @@ export function acceptInvite(token, userId) {
 	}
 }
 
-/** @param {Workspace} ws @param {number} memberId */
+/** The role of a user in a workspace, or null. @param {number} wsId @param {number} userId @returns {Role | null} */
+function roleOf(wsId, userId) {
+	const r = /** @type {any} */ (getDb().prepare('SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?').get(wsId, userId));
+	return r ? r.role : null;
+}
+
+/** Take someone out of a workspace, and off its mail list. @param {number} wsId @param {number} userId */
+function dropMember(wsId, userId) {
+	const db = getDb();
+	db.exec('BEGIN IMMEDIATE');
+	try {
+		const n = db.prepare("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ? AND role != 'owner'").run(wsId, userId).changes;
+		db.prepare('DELETE FROM workspace_mail_list WHERE workspace_id = ? AND user_id = ?').run(wsId, userId);
+		db.exec('COMMIT');
+		return n > 0;
+	} catch (e) {
+		if (db.isTransaction) db.exec('ROLLBACK');
+		throw e;
+	}
+}
+
+/** Remove someone: the owner removes admins and members, an admin removes members only. @param {Workspace} ws @param {number} memberId */
 export function removeMember(ws, memberId) {
-	requireOwner(ws);
+	requireManager(ws);
 	if (memberId === ws.owner_id) throw new WorkspaceError(400, 'The owner cannot be removed.');
-	return getDb().prepare("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ? AND role = 'member'").run(ws.id, memberId).changes > 0;
+	const role = roleOf(ws.id, memberId);
+	if (!role) return false;
+	if (role === 'admin' && ws.role !== 'owner') throw new WorkspaceError(403, 'Only the workspace owner can remove an admin.');
+	return dropMember(ws.id, memberId);
+}
+
+/** Make a member an admin, or an admin a member again (owner only). @param {Workspace} ws @param {number} memberId @param {string} role */
+export function setRole(ws, memberId, role) {
+	requireOwner(ws);
+	if (role !== 'admin' && role !== 'member') throw new WorkspaceError(400, 'A role is admin or member.');
+	if (memberId === ws.owner_id) throw new WorkspaceError(400, 'The owner’s role cannot change.');
+	return getDb().prepare("UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ? AND role != 'owner'").run(role, ws.id, memberId).changes > 0;
 }
 
 /** @param {Workspace} ws @param {number} userId */
 export function leave(ws, userId) {
 	if (ws.role === 'owner') throw new WorkspaceError(400, 'You own this workspace, so you cannot leave it.');
-	return getDb().prepare("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ? AND role = 'member'").run(ws.id, userId).changes > 0;
+	return dropMember(ws.id, userId);
+}
+
+// ---------------------------------------------------------------- mail list
+/** Email addresses on the workspace's mail list: who gets the plugin's emails (deadline reminders, the weekly update).
+ * Only current members count. @param {number} wsId */
+export function mailList(wsId) {
+	return /** @type {any[]} */ (
+		getDb()
+			.prepare(
+				`SELECT u.email FROM workspace_mail_list l JOIN workspace_members m ON m.workspace_id = l.workspace_id AND m.user_id = l.user_id
+				 JOIN users u ON u.id = l.user_id WHERE l.workspace_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, m.joined_at`
+			)
+			.all(wsId)
+	).map((r) => String(r.email));
+}
+
+/** Put a member on the mail list or take them off. The owner and admins change anyone; a member only themselves.
+ * Only members of this workspace can be on its list. @param {Workspace} ws @param {number} actorId @param {number} targetId @param {boolean} on */
+export function setMailList(ws, actorId, targetId, on) {
+	if (targetId !== actorId && !canManage(ws)) throw new WorkspaceError(403, 'Only the workspace owner or an admin can change who else gets the emails. You can take yourself off the list.');
+	if (!roleOf(ws.id, targetId)) throw new WorkspaceError(404, 'Only members of this workspace can be on its mail list.');
+	const db = getDb();
+	if (on) db.prepare('INSERT OR IGNORE INTO workspace_mail_list (workspace_id, user_id, added_by, added_at) VALUES (?, ?, ?, ?)').run(ws.id, targetId, actorId, now());
+	else db.prepare('DELETE FROM workspace_mail_list WHERE workspace_id = ? AND user_id = ?').run(ws.id, targetId);
+	return on;
 }
 
 /** Delete every cloud file of the workspace: its knowledge and its UK Company Drive documents. @param {Workspace} ws */

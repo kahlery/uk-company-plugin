@@ -27,8 +27,11 @@ not a government service.
   approves. The plugin gets a revocable token (listed on `/account`).
 - **Workspaces** (`src/lib/server/workspace.js`): every user owns one personal workspace (created at sign-up, and for
   older accounts by the start-up migration in `db.js`, which also moves files from users to workspaces). Cloud files
-  belong to a workspace; its plan is the owner's plan. Roles: `owner` (billing, invites, members, deleting the cloud
-  copy) and `member` (read and push). `/workspace` lists members and pending invites; invites are single-use links
+  belong to a workspace; its plan is the owner's plan. Roles: `owner` (billing, plan, renaming, admins, deleting the cloud
+  copy and Drive documents), `admin` (invites, removing members but not admins, the mail list; the owner promotes and
+  demotes on `/workspace`) and `member` (read and push). The **mail list** (`workspace_mail_list`) holds the members who
+  get the plugin's emails; the owner and admins change anyone, a member only themselves; leaving or being removed takes
+  you off it. The owner is put on it once by the 0.11.0 migration (`user_version` 2) and when a workspace is created. `/workspace` lists members and pending invites; invites are single-use links
   (`/invite/<token>`, 7 days; only a SHA-256 hash of the token is stored, so the link is shown once when it is made) and the seat limit is checked when an invite is created (pending invites count) and
   accepted. The owner can rename the workspace (default "<owner email>'s workspace"). After a downgrade members stay, new invites are refused and knowledge stays readable. The workspace shown on
   the website is in the `ukco_ws` cookie (checked against membership on every request; anything else falls back to the
@@ -38,6 +41,7 @@ not a government service.
   plugins before 0.9.0 do:
   - `GET /api/v1/me`: workspace, plan (the workspace's), limits, usage
   - `GET /api/v1/workspaces`: the workspaces the user belongs to
+  - `GET /api/v1/workspaces/:id/mail-list` (`:id` or `current`): `{ workspace, mail_list: [emails] }`, any member
   - `GET /api/v1/companies`, `GET /api/v1/companies/:company/files`
   - `GET | PUT | DELETE /api/v1/companies/:company/files/:path`. `PUT` takes the raw file and
     `X-Base-Version: <version last seen>` (0 for a new file). A mismatch is `409 conflict`, so a newer cloud copy
@@ -66,7 +70,8 @@ not a government service.
   can give anyone a plan without payment (`users.plan_override`: `free`, `starter`, `pro` or NULL). The effective plan
   is the override when set, otherwise the Stripe plan (`users.plan`, which only webhooks change; they never touch the
   override, so a complimentary plan survives subscription events). It sets limits, seats, storage, the workspace plan
-  and `/api/v1/me`. `/admin` lists users and sets overrides; administrators can also set their own on `/account`.
+  and `/api/v1/me`. `/admin` lists users and sets overrides; administrators can also set their own on `/account`
+  (`/pricing` hides checkout for them and its `checkout` action refuses them with a 400).
   Everyone else gets a 404 for `/admin` and its actions. Each change is logged to stdout and kept in `admin_audit`.
   Administrators are set **only in the database**; there is no page or API for it:
 

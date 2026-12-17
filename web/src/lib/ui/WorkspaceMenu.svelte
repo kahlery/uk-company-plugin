@@ -56,7 +56,7 @@
 		document.addEventListener('click', outside);
 		return () => document.removeEventListener('click', outside);
 	});
-	const sub = (/** @type {{ role: string, plan: string, personal?: boolean }} */ w) => `${w.personal ? 'Yours' : w.role === 'owner' ? 'Owner' : 'Member'} · ${w.plan}`;
+	const sub = (/** @type {{ role: string, plan: string, personal?: boolean }} */ w) => `${w.personal ? 'Yours' : w.role === 'owner' ? 'Owner' : w.role === 'admin' ? 'Admin' : 'Member'} · ${w.plan}`;
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

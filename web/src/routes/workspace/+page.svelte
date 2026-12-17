@@ -15,6 +15,10 @@
 	let { data, form } = $props();
 
 	const owner = $derived(data.ws.role === 'owner');
+	// The owner and admins invite and remove people and manage the mail list.
+	const manager = $derived(owner || data.ws.role === 'admin');
+	const roleName = (/** @type {string} */ r) => (r === 'owner' ? 'Owner' : r === 'admin' ? 'Admin' : 'Member');
+	const onList = $derived(data.members.filter((m) => m.mail).length);
 
 	// ----- dialogs: invite, rename, confirm
 	// Server-rendered state first (no JavaScript: ?invite=1, ?rename=1 or a just-created link), then kept in step.
@@ -62,6 +66,8 @@
 		form?.revoked ? 'Invite revoked. The link no longer works.'
 		: form?.removed ? `${typeof form.removed === 'string' ? form.removed : 'The member'} was removed from the workspace.`
 		: form?.renamed ? `Workspace renamed to “${form.renamed}”.`
+		: form?.roleChanged ? form.roleChanged
+		: form?.mailChanged ? form.mailChanged
 		: form && 'deleted' in form ? `${plural(Number(form.deleted), 'cloud file')} deleted. Copies on your computers are unchanged.`
 		: page.url.searchParams.get('left') ? 'You left the workspace. You are back in your own.'
 		: null
@@ -79,7 +85,7 @@
 		</h1>
 		<p class="lead">Everyone in a workspace shares its company knowledge: each member’s plugin reads and pushes the same companies. The plan belongs to the owner.</p>
 	</div>
-	{#if owner && data.seats.canInvite}
+	{#if manager && data.seats.canInvite}
 		<div class="actions"><a class="button" href="?invite=1" onclick={(e) => openDialog(e, 'invite')}><Icon name="person_add" />Invite people</a></div>
 	{/if}
 </header>
@@ -100,9 +106,13 @@
 		<p class="small muted">{data.plan.name} plan: {data.seatsText.toLowerCase()}, counting the owner.{data.seats.pending ? ` ${plural(data.seats.pending, 'invite')} pending.` : ''}</p>
 		{#snippet actions()}{#if owner}<a class="button text small" href="/pricing">Compare plans</a>{/if}{/snippet}
 	</Card>
-	<Card title="Your role" icon={owner ? 'verified_user' : 'badge'}>
-		<p class="big">{owner ? 'Owner' : 'Member'}</p>
-		<p class="small muted">{owner ? 'You manage billing, invites and members, and only you can delete cloud files.' : 'You can read the knowledge and add companies and files. Only the owner can delete cloud files.'}</p>
+	<Card title="Your role" icon={owner ? 'verified_user' : manager ? 'key' : 'badge'}>
+		<p class="big">{roleName(data.ws.role)}</p>
+		<p class="small muted">{owner
+			? 'You manage the plan and billing, people, admins and the mail list, and only you can delete cloud files.'
+			: manager
+				? 'You can invite and remove members and manage the mail list. Only the owner manages the plan and admins, and deletes cloud files.'
+				: 'You can read the knowledge and add companies and files. Only the owner can delete cloud files.'}</p>
 	</Card>
 	<Card title="Cloud knowledge" icon="cloud">
 		<p class="big">{plural(data.files, 'file')}</p>
@@ -123,9 +133,15 @@
 						<div class="row-sub">Joined {dateLong(m.joined_at)}</div>
 					</div>
 					<div class="row-end">
-						<Chip tone={m.role === 'owner' ? 'primary' : 'outlined'} small icon={m.role === 'owner' ? 'verified_user' : undefined}>{m.role === 'owner' ? 'Owner' : 'Member'}</Chip>
+						<Chip tone={m.role === 'owner' ? 'primary' : m.role === 'admin' ? 'default' : 'outlined'} small icon={m.role === 'owner' ? 'verified_user' : m.role === 'admin' ? 'key' : undefined}>{roleName(m.role)}</Chip>
 						{#if owner && m.role !== 'owner'}
-							<form method="POST" action="?/remove" use:enhance={ask('Remove this member?', `${m.email} will lose access to this workspace’s knowledge at once, on the website and in Claude Code. Their own copies stay on their computers.`, 'Remove')}>
+							<form method="POST" action="?/role" use:enhance>
+								<input type="hidden" name="id" value={m.id} /><input type="hidden" name="role" value={m.role === 'admin' ? 'member' : 'admin'} />
+								<button class="button text small">{m.role === 'admin' ? 'Make member' : 'Make admin'}<span class="visually-hidden"> ({m.email})</span></button>
+							</form>
+						{/if}
+						{#if (owner && m.role !== 'owner') || (manager && m.role === 'member' && !m.you)}
+							<form method="POST" action="?/remove" use:enhance={ask('Remove this member?', `${m.email} will lose access to this workspace’s knowledge at once, on the website and in Claude Code, and leaves its mail list. Their own copies stay on their computers.`, 'Remove')}>
 								<input type="hidden" name="id" value={m.id} />
 								<button class="button text small">Remove<span class="visually-hidden"> {m.email}</span></button>
 							</form>
@@ -141,7 +157,38 @@
 	</div>
 </section>
 
-{#if owner}
+<section class="section" aria-labelledby="mail-title">
+	<div class="section-head"><h2 id="mail-title">Mail list</h2><span class="small muted">{onList} of {plural(data.members.length, 'person', 'people')} get the emails</span></div>
+	<p class="muted">Who gets the plugin’s emails for this workspace: the deadline reminders and the weekly update. The plugin sends one email to everyone on the list, and to any address set with <code>ukco config --set notify_email=…</code> on that computer.</p>
+	<div class="card flush">
+		<ul class="rows">
+			{#each data.members as m (m.id)}
+				{@const can = manager || m.you}
+				<li class="row wrap-end">
+					<Avatar email={m.email} />
+					<div class="row-main">
+						<div class="row-title">{m.email}{#if m.you}<Chip tone="neutral" small>You</Chip>{/if}</div>
+						<div class="row-sub">{roleName(m.role)} · {m.mail ? 'on the list' : 'not on the list'}</div>
+					</div>
+					<div class="row-end">
+						<form method="POST" action="?/mail" use:enhance>
+							<input type="hidden" name="id" value={m.id} /><input type="hidden" name="on" value={m.mail ? '0' : '1'} />
+							<span class="switch-label">
+								<span aria-hidden="true">Gets reminder emails</span>
+								<button class="switch" role="switch" aria-checked={m.mail} disabled={!can} aria-label="Gets reminder emails: {m.email}" title={can ? undefined : 'Only the owner or an admin can change this'}></button>
+							</span>
+						</form>
+					</div>
+				</li>
+			{/each}
+		</ul>
+	</div>
+	<p class="small muted" style="margin-top: 12px">{manager
+		? 'New members are not added automatically: switch them on here when they should get the emails. Everyone can take themselves off the list.'
+		: 'The owner and admins choose who gets the emails. You can take yourself off the list, and back on.'}</p>
+</section>
+
+{#if manager}
 	<section class="section" aria-labelledby="invites-title">
 		<div class="section-head">
 			<h2 id="invites-title">Invites</h2>
@@ -149,8 +196,8 @@
 		</div>
 		{#if !data.seats.canInvite}
 			<div class="inset" style="margin-top: 0">
-				{#if data.seats.limit <= 1}The Free plan is for one person. <a href="/pricing">Choose Starter (3 people) or Pro (10 people)</a> to invite others.
-				{:else}Every seat on the {data.plan.name} plan is taken (pending invites count too). Revoke an invite, remove someone or <a href="/pricing">choose a bigger plan</a>.{/if}
+				{#if data.seats.limit <= 1}The Free plan is for one person. {#if owner}<a href="/pricing">Choose Starter (3 people) or Pro (10 people)</a>{:else}The owner can choose Starter (3 people) or Pro (10 people){/if} to invite others.
+				{:else}Every seat on the {data.plan.name} plan is taken (pending invites count too). Revoke an invite, remove someone or {#if owner}<a href="/pricing">choose a bigger plan</a>{:else}ask the owner to choose a bigger plan{/if}.{/if}
 			</div>
 		{/if}
 		{#if data.invites.length}
@@ -190,7 +237,7 @@
 					<span class="row-icon"><Icon name={w.personal ? 'home' : 'groups'} /></span>
 					<div class="row-main">
 						<div class="row-title">{w.name}{#if w.current}<Chip tone="success" small icon="check">Current</Chip>{/if}</div>
-						<div class="row-sub">{w.personal ? 'Yours' : w.role === 'owner' ? 'Owner' : `Member · owned by ${w.owner_email}`} · {w.plan} · ID {w.id}</div>
+						<div class="row-sub">{w.personal ? 'Yours' : w.role === 'owner' ? 'Owner' : `${roleName(w.role)} · owned by ${w.owner_email}`} · {w.plan} · ID {w.id}</div>
 					</div>
 					<div class="row-end">
 						{#if !w.current}
@@ -234,7 +281,7 @@
 		<form method="POST" action="?/invite" id="invite-form" use:enhance>
 			<div class="form-group" style="margin: 0">
 				<label for="note">Who is it for? (optional)</label>
-				<div class="hint">Only you see this, for example their name or email address.</div>
+				<div class="hint">Only the owner and admins see this, for example their name or email address.</div>
 				<input class="input" id="note" name="note" maxlength="120" autocomplete="off" />
 			</div>
 		</form>

@@ -117,8 +117,10 @@
 	</ul>
 	<p id="workspaces">
 		If you own a workspace, you decide who you invite to it, and you are responsible for them having the right to see its knowledge and
-		for their use of it under these terms. Every member can read and add to the workspace’s knowledge. You can remove a member at any
-		time on the Workspace page.
+		for their use of it under these terms. Every member can read and add to the workspace’s knowledge. You can make a member an admin:
+		admins can also invite and remove members and choose who gets the workspace’s reminder emails, but cannot change the plan or
+		billing, rename the workspace, delete cloud files or Drive documents, or change anyone’s role. You can remove a member or an admin at
+		any time on the Workspace page; an admin can remove members.
 	</p>
 	<!-- [To review] Confirm the owner's responsibility for invited members and whether members need their own acceptance of these terms (they accept them when they create an account). -->
 	<p>If you break these rules, we may suspend or close your account. Where we reasonably can, we will tell you first and give you time to download your files.</p>

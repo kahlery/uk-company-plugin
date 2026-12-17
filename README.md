@@ -188,6 +188,19 @@ bash scripts/schedule-reminders.sh install 8      # every day 08:00
 bash scripts/schedule-reminders.sh run-now        # test once
 ```
 
+### Workspace mail list
+
+Signed in to uk-company cloud, the reminders and the weekly update also go to the workspace's **mail list**: the
+members the workspace owner or an admin switched on under "Mail list" on the website's Workspace page. The owner is on
+it by default; new members are added by the owner or an admin, and any member can take themselves off. Only members
+of the workspace can be on it. Every email goes once, with all recipients in `to`: the local `notify_email` addresses
+plus the mail list. Signed out or offline, the jobs send to `notify_email` only.
+
+```bash
+ukco cloud mail-list                      # the workspace's list (--json for scripts)
+ukco cloud mail-list --recipients --json  # what the jobs use: notify_email + the list, with a fallback
+```
+
 ## Weekly self-update and email alerts
 
 Like a real accountant, the plugin keeps itself up to date.
@@ -283,7 +296,8 @@ On the **Free** plan, or without signing in, nothing is uploaded. Email bodies, 
 - **Limits:** over a plan's limit, the cloud copy stays readable but new uploads are refused until you upgrade or remove files.
 - **Workspaces:** every account has a workspace. On Starter or Pro the owner invites people on the website's
   Workspace page (single-use links that work for 7 days); they share the workspace's cloud knowledge. Members read and
-  push; only the owner manages billing, people and deleting the cloud copy. A member's plugin picks the shared
+  push. The owner can make a member an **admin**: admins invite and remove members and manage the mail list. Only the
+  owner manages billing, admins, renaming and deleting the cloud copy. A member's plugin picks the shared
   workspace with `ukco cloud use <id>`; without it, the plugin uses the member's own workspace (as before 0.9.0).
 
 ```bash
@@ -294,6 +308,7 @@ ukco cloud sync            # pull, then push (--all for every company)
 ukco cloud resolve         # list conflicts; with a path, mark it merged
 ukco cloud workspaces      # workspaces you belong to (* = in use)
 ukco cloud use <id>        # work in another workspace (or: personal)
+ukco cloud mail-list       # who gets the workspace's emails (--recipients: plus notify_email)
 ukco logout                # sign this computer out (local copy stays)
 ```
 

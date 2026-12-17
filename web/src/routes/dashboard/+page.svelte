@@ -14,7 +14,7 @@
 	const cloud = $derived(data.plan.cloud);
 	const storageOver = $derived(cloud && data.usage.bytes > data.plan.storageBytes);
 	const lastSync = $derived(data.companies.reduce((n, c) => Math.max(n, c.updated_at), 0));
-	const canInvite = $derived(data.ws.owner && data.seats.canInvite);
+	const canInvite = $derived(data.ws.manager && data.seats.canInvite);
 </script>
 
 <svelte:head><title>Home – uk-company cloud knowledge</title></svelte:head>
@@ -25,7 +25,7 @@
 		<h1 class="l">{data.ws.name}</h1>
 		<div class="chip-row">
 			<Chip tone={cloud ? 'cloud' : 'local'} icon={cloud ? 'cloud' : 'computer'}>{data.plan.name} plan</Chip>
-			<Chip tone="neutral" icon={data.ws.owner ? 'verified_user' : 'groups'}>{data.ws.owner ? 'Owner' : `Member · owned by ${data.ws.owner_email}`}</Chip>
+			<Chip tone="neutral" icon={data.ws.owner ? 'verified_user' : 'groups'}>{data.ws.owner ? 'Owner' : `${data.ws.manager ? 'Admin' : 'Member'} · owned by ${data.ws.owner_email}`}</Chip>
 		</div>
 	</div>
 	<div class="actions">

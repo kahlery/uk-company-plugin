@@ -27,7 +27,13 @@
 		On the Free plan nothing about your companies is uploaded. When you open the knowledge on your computer on this site (<code>ukco local</code>),
 		your browser reads it straight from your computer; it is not sent to us. We do not use advertising or analytics cookies.
 	</p>
-	<p>For workspaces we also store who belongs to which workspace, their role, and the invite links the owner creates (with an optional note) and who used them.</p>
+	<p>For workspaces we also store who belongs to which workspace, their role (owner, admin or member), the invite links the owner and admins create (with an optional note) and who used them, and the workspace’s mail list.</p>
+	<p id="mail-list">
+		A workspace’s owner and admins can add its members to the workspace’s mail list, so that the plugin sends them its emails (deadline
+		reminders and the weekly update). Only members of the workspace can be on it. Any member can take themselves off the list on the
+		Workspace page, and leaving or being removed from a workspace takes you off its list. The plugin asks for the list with your sign-in
+		and sends the emails through your own mailbox; we do not send these emails ourselves.
+	</p>
 
 	<h2 id="why">Why we use it, and our lawful basis</h2>
 	<ul>
