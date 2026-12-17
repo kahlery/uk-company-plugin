@@ -117,6 +117,8 @@ _Updated 2026-11-30 14:00 by mail-watch. Open a topic file only when relevant._
 
 One line per topic file. At most 10 open actions, soonest first; remove ones that are done or past and resolved.
 
+**UK Company Drive** (Starter / Pro): this job never downloads attachments, so it does not save letters itself. When a genuine (not phishing) official message has a PDF letter or notice attached, add an open action such as `- Save the PDF "<short subject>" to UK Company Drive (hmrc-vat)`. In an interactive session the user can download it and Claude files it with `$UKCO drive put` (see the bookkeeping skill).
+
 **Alerts** (urgent only): penalty, surcharge or interest notice; strike-off / Gazette notice; compliance check / enquiry; payment overdue; a deadline ≤ 7 days away; suspected phishing. Write a short line (≤ 200 chars, in the config `language`, official terms in English, no links, no codes):
 
 ```bash

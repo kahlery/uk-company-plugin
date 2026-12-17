@@ -67,6 +67,27 @@
 			{/if}
 		{/snippet}
 	</Card>
+	<Card title="UK Company Drive" icon="hard_drive">
+		{#if data.drive.included}
+			<Meter value={data.drive.used} max={data.drive.limit} label="Drive" text="{formatBytes(data.drive.used)} of {formatBytes(data.drive.limit)}" over={data.drive.over} />
+			<p class="small muted">{data.recentDocs.length ? `${plural(data.drive.files, 'document')}. Latest: ${data.recentDocs[0].name}.` : 'Letters, receipts and statements, kept for the whole workspace.'}</p>
+		{:else if data.drive.files}
+			<p class="big">{formatBytes(data.drive.used)}</p>
+			<p class="small muted">The {data.plan.name} plan has no Drive. Documents stay readable; uploads are off.</p>
+		{:else}
+			<p class="big">Not on Free</p>
+			<p class="small muted">Starter and Pro keep the company’s letters, receipts and statements in one place for everyone in the workspace.</p>
+		{/if}
+		{#snippet actions()}
+			{#if data.drive.included || data.drive.files}
+				<a class="button tonal small" href="/drive"><Icon name="hard_drive" />Open the Drive</a>
+			{:else if data.ws.owner}
+				<a class="button text small" href="/pricing">Compare plans</a>
+			{:else}
+				<a class="button text small" href="/drive">Learn more</a>
+			{/if}
+		{/snippet}
+	</Card>
 	<Card title="Connected plugins" icon="devices">
 		{#if data.tokens.length}
 			<p class="big">{data.tokens.length}</p>

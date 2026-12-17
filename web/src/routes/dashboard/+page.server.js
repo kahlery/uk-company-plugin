@@ -3,6 +3,7 @@ import { planById } from '#lib/plans.js';
 import { getDb } from '#lib/server/db.js';
 import { companyInsights } from '#lib/server/insights.js';
 import { listCompanies, usage } from '#lib/server/storage.js';
+import { driveStatus, recentFiles } from '#lib/server/drive.js';
 import { label, seats } from '#lib/server/workspace.js';
 
 /** @type {import('./$types').PageServerLoad} */
@@ -34,6 +35,8 @@ export function load({ locals }) {
 		plan,
 		seats: seats(ws),
 		usage: usage(ws.id),
+		drive: driveStatus(ws),
+		recentDocs: recentFiles(ws.id, 3).map((f) => ({ id: f.id, name: f.name, kind: f.kind, updated_at: f.updated_at })),
 		companies,
 		tokens
 	};

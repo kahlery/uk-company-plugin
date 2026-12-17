@@ -21,6 +21,12 @@
 		computer or Claude session and read them on this website.
 	</p>
 	<p>
+		On Starter and Pro the service also includes <strong>UK Company Drive</strong>: storage for your company’s documents, such as letters
+		from HMRC and Companies House, receipts, invoices, bank statements and signed accounts. Everyone in your workspace can open the
+		documents in its Drive. Keep your own copies of anything you must keep by law: the Drive is not a substitute for your company’s
+		statutory records or backups.
+	</p>
+	<p>
 		The service and the plugin are tools. They do not give accounting, tax or legal advice, and they do not replace an accountant, tax
 		adviser or solicitor. You are responsible for your company’s filings, payments and records, and for checking anything the tools
 		produce before you rely on it.
@@ -43,6 +49,11 @@
 	<p>
 		Each plan includes a number of people in your workspace, counting you: Free is for you alone, Starter for up to 3 people and Pro for
 		up to 10. The workspace owner pays for the plan.
+	</p>
+	<p>
+		UK Company Drive storage depends on the plan: none on Free, 1 GB on Starter and 10 GB on Pro, with documents of up to 100 MB each.
+		If the Drive holds more than a plan allows (for example after you move to a cheaper plan), every document stays readable and can be
+		downloaded or deleted, but nothing new can be uploaded until it is under the limit.
 	</p>
 	<p>Prices are shown in pounds sterling.</p>
 	<!-- [To review] Confirm VAT status: is VAFAILL LTD VAT-registered, and are prices inclusive or exclusive of VAT? -->
@@ -114,8 +125,8 @@
 
 	<h2 id="your-content">8. Your content and data</h2>
 	<p>
-		Your knowledge files remain yours. You give us permission to store, copy and display them only as needed to provide the service to
-		you. We do not use them for anything else, and we do not sell them.
+		Your knowledge files and Drive documents remain yours. You give us permission to store, copy and display them only as needed to provide the service to
+		you. We do not read them, use them for anything else, or sell them.
 	</p>
 	<p>
 		To close your account and delete your data, email us at <a href="mailto:berkay.aslan@vafaill.co.uk">berkay.aslan@vafaill.co.uk</a>

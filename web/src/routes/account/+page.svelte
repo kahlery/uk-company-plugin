@@ -85,6 +85,16 @@
 				<p class="small muted">On Free, knowledge stays on your computer. <a href="/local">Open it here</a>.</p>
 			{/if}
 		</Card>
+		<Card>
+			<p class="caption">UK Company Drive</p>
+			{#if data.plan.driveBytes}
+				<Meter value={data.drive.bytes} max={data.plan.driveBytes} label="Documents" text="{formatBytes(data.drive.bytes)} of {formatBytes(data.plan.driveBytes)}" over={data.drive.bytes > data.plan.driveBytes} />
+				<p class="small muted">{data.drive.files} {data.drive.files === 1 ? 'document' : 'documents'}. <a href="/drive">Open the Drive</a>.</p>
+			{:else}
+				<p class="big">{data.drive.files ? formatBytes(data.drive.bytes) : 'Not included'}</p>
+				<p class="small muted">{data.drive.files ? 'Stored from an earlier plan: readable, but no new uploads.' : 'Starter and Pro include storage for company documents.'} <a href="/drive">Open the Drive</a>.</p>
+			{/if}
+		</Card>
 	</div>
 	{#if data.admin}
 		<form method="POST" action="?/adminPlan" class="admin-plan" use:enhance={() => ({ update }) => update({ reset: false })}>

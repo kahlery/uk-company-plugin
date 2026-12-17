@@ -208,14 +208,14 @@
 
 {#if owner}
 	<section class="section" aria-labelledby="delete-title">
-		<div class="section-head"><h2 id="delete-title">Delete the cloud knowledge</h2></div>
+		<div class="section-head"><h2 id="delete-title">Delete the cloud data</h2></div>
 		<div class="card outlined">
-			<p>Deletes every file this workspace keeps in the cloud, for every member. The copies on your computers stay.</p>
+			<p>Deletes every file this workspace keeps in the cloud, for every member: its knowledge and every document in UK Company Drive. Knowledge copies on your computers stay; Drive documents are gone for good, so download any you need first.</p>
 			<form method="POST" action="?/deleteData" use:enhance>
 				<div class="form-group">
 					<label class="checkbox"><input type="checkbox" name="confirm" value="yes" disabled={!data.files} /> <span>Yes, delete all {plural(data.files, 'cloud file')} of this workspace</span></label>
 				</div>
-				<button class="button danger" disabled={!data.files}><Icon name="delete" />Delete cloud knowledge</button>
+				<button class="button danger" disabled={!data.files}><Icon name="delete" />Delete cloud data</button>
 			</form>
 		</div>
 	</section>

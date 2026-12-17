@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { planById, seatsLabel } from '#lib/plans.js';
 import { usage } from '#lib/server/storage.js';
+import { driveUsage } from '#lib/server/drive.js';
 import {
 	INVITE_DAYS, NAME_MAX, WS_COOKIE, WorkspaceError, createInvite, deleteWorkspaceData, label, leave, members, membership, pendingInvites,
 	personalWorkspace, removeMember, renameWorkspace, revokeInvite, seats, workspacesOf
@@ -27,7 +28,7 @@ export function load({ locals, url }) {
 		members: members(ws.id).map((m) => ({ ...m, you: m.id === locals.user.id })),
 		// Only the owner sees pending invites. Their links are stored hashed, so they are shown once, when created.
 		invites: owner ? pendingInvites(ws.id) : [],
-		files: usage(ws.id).files,
+		files: usage(ws.id).files + driveUsage(ws.id).files,
 		all: workspacesOf(locals.user.id).map((w) => ({ id: w.id, name: label(w), role: w.role, plan: planById(w.plan).name, current: w.id === ws.id, personal: w.personal, owner_email: w.owner_email }))
 	};
 }

@@ -9,6 +9,7 @@
 		{ label: 'People in the workspace', values: data.plans.map((p) => String(p.seats)) },
 		{ label: 'Companies in the cloud', values: data.plans.map((p) => (p.cloud ? String(p.companies) : false)) },
 		{ label: 'Cloud storage', values: data.plans.map((p) => (p.cloud ? formatBytes(p.storageBytes) : false)) },
+		{ label: 'UK Company Drive (documents, up to 100 MB each)', values: data.plans.map((p) => (p.driveBytes ? formatBytes(p.driveBytes) : false)) },
 		{ label: 'Every plugin skill and calculator', values: data.plans.map(() => true) },
 		{ label: 'Read your knowledge here, from your computer', values: data.plans.map(() => true) },
 		{ label: 'Sync between computers and Claude cloud sessions', values: data.plans.map((p) => p.cloud) },
@@ -50,6 +51,7 @@
 			<p class="price">{plan.price} {#if plan.period}<span>{plan.period}</span>{/if}</p>
 			<p class="plan-summary">{plan.summary}</p>
 			<p class="seats"><Icon name="groups" size={20} />{seatsLabel(plan)}</p>
+			<p class="seats"><Icon name="hard_drive" size={20} />{plan.driveBytes ? `${formatBytes(plan.driveBytes)} UK Company Drive` : 'No Drive: documents stay with you'}</p>
 			<ul>
 				{#each plan.features as f}<li>{f}</li>{/each}
 			</ul>

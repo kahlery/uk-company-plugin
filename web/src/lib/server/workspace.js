@@ -3,6 +3,7 @@
 import { getDb, now, ensurePersonalWorkspaces, defaultWorkspaceName } from './db.js';
 import { randomToken, sha256 } from './auth.js';
 import { PLANS, planById } from '#lib/plans.js';
+import { deleteAllDrive } from './drive.js';
 
 export const WS_COOKIE = 'ukco_ws';
 export const INVITE_DAYS = 7;
@@ -206,8 +207,9 @@ export function leave(ws, userId) {
 	return getDb().prepare("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ? AND role = 'member'").run(ws.id, userId).changes > 0;
 }
 
-/** Delete every cloud file of the workspace. @param {Workspace} ws */
+/** Delete every cloud file of the workspace: its knowledge and its UK Company Drive documents. @param {Workspace} ws */
 export function deleteWorkspaceData(ws) {
 	requireOwner(ws);
-	return Number(getDb().prepare('DELETE FROM files WHERE workspace_id = ?').run(ws.id).changes);
+	const knowledge = Number(getDb().prepare('DELETE FROM files WHERE workspace_id = ?').run(ws.id).changes);
+	return knowledge + deleteAllDrive(ws);
 }

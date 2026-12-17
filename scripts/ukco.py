@@ -1532,7 +1532,7 @@ def recent_update_note(days=7) -> str:
 # ========================================================= local store helpers
 # Company knowledge lives in the user's own store ($UKCO_HOME, one folder per company). On a Starter or Pro plan it
 # is also synced with uk-company cloud (see "cloud" below); on Free, or signed out, it stays local only.
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 
 
 class LocalFallback(Exception):
@@ -2015,9 +2015,11 @@ def delete_token():
     _drop_file_token(url)
 
 
-def cloud_http(method: str, path: str, body: bytes | dict | None = None, headers: dict | None = None,
-               auth: bool = True, timeout: float = 20) -> tuple[int, dict, bytes]:
-    """Call the cloud API. Returns (status, response headers, raw body). Raises CloudError."""
+def cloud_http(method: str, path: str, body=None, headers: dict | None = None,
+               auth: bool = True, timeout: float = 20, sink=None) -> tuple[int, dict, bytes]:
+    """Call the cloud API. Returns (status, response headers, raw body). Raises CloudError.
+    `body` may be bytes, a dict (sent as JSON) or an open binary file (streamed; give Content-Length in `headers`).
+    With `sink` (an open binary file) a successful response body is streamed into it and b"" is returned."""
     url = server_url() + "/api/v1" + path
     data = json.dumps(body).encode() if isinstance(body, dict) else body
     h = {"Accept": "application/json", "User-Agent": f"ukco-plugin/{VERSION}", **(headers or {})}
@@ -2025,6 +2027,8 @@ def cloud_http(method: str, path: str, body: bytes | dict | None = None, headers
         h["Content-Type"] = "application/json"
     elif body is not None:
         h["Content-Type"] = "application/octet-stream"
+    elif method not in ("GET", "HEAD"):
+        h["Content-Type"] = "application/json"  # a body-less DELETE without it looks like a cross-site form to the server
     if auth:
         tok = load_token()
         if not tok:
@@ -2035,6 +2039,10 @@ def cloud_http(method: str, path: str, body: bytes | dict | None = None, headers
     req = urllib.request.Request(url, data=data, method=method, headers=h)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as r:
+            if sink is not None:
+                import shutil
+                shutil.copyfileobj(r, sink, 1 << 20)
+                return r.status, dict(r.headers), b""
             return r.status, dict(r.headers), r.read()
     except urllib.error.HTTPError as e:
         raw = e.read() or b"{}"
@@ -2107,6 +2115,10 @@ def _print_me(me: dict):
         print(f"Plan: {plan.get('name')}: {use.get('bytes', 0) / 1048576:.1f} MB of "
               f"{(plan.get('storage_bytes') or 0) / 1048576:.0f} MB, {use.get('companies', 0)} of "
               f"{plan.get('companies')} companies. Knowledge syncs with `ukco cloud sync`.")
+    if plan.get("drive_bytes"):
+        drv = me.get("drive") or {}
+        print(f"UK Company Drive: {_fmt_bytes(drv.get('bytes'))} of {_fmt_bytes(plan.get('drive_bytes'))}, "
+              f"{drv.get('files', 0)} document(s). See `ukco drive ls`.")
     else:
         print(f"Plan: {plan.get('name', 'Free')}: knowledge stays on this computer ({HOME}). "
               f"Choose Starter or Pro at {server_url()}/pricing to keep it in the cloud, "
@@ -2532,6 +2544,150 @@ def cmd_cloud(a):
               "  Merge the cloud copy into the local file, run `ukco cloud resolve <path>`, then `ukco cloud push`.")
 
 
+# ---------------------------------------------------------- UK Company Drive
+DRIVE_MAX_BYTES = 100 * 1024 * 1024
+DRIVE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{21}")
+
+
+def _fmt_bytes(n) -> str:
+    n = int(n or 0)
+    if n < 1024:
+        return f"{n} bytes"
+    if n < 1048576:
+        return f"{n / 1024:.1f} KB"
+    if n < 1073741824:
+        return f"{n / 1048576:.1f} MB"
+    return f"{n / 1073741824:.2f}".rstrip("0").rstrip(".") + " GB"
+
+
+def _drive_get(params: dict | None = None) -> dict:
+    q = urllib.parse.urlencode({k: v for k, v in (params or {}).items() if v not in (None, "")})
+    return cloud_json("GET", "/drive" + (f"?{q}" if q else ""), timeout=30)
+
+
+def _drive_fail(e: CloudError):
+    if e.status == 401:
+        delete_token()
+        _forget_account()
+        die("the cloud sign-in was removed or expired; run `ukco login` again")
+    if e.code == "not_a_member":
+        die("you are no longer a member of the workspace in use; run `ukco cloud use personal`")
+    if e.code in ("drive_plan_required", "drive_full", "drive_storage_limit", "company_limit"):
+        die(f"{e} See {server_url()}/pricing", 3)
+    die(str(e))
+
+
+def _drive_resolve(ref: str) -> dict:
+    """A document by its id, or by its path: <company or general>/<folder...>/<name>."""
+    ref = ref.strip().strip("/")
+    if DRIVE_ID.fullmatch(ref):
+        return cloud_json("GET", f"/drive/files/{ref}?meta=1", timeout=30)["file"]
+    if "/" not in ref:
+        die(f"'{ref}' is neither a document id nor a path like general/<name> or <company>/<folder>/<name>")
+    parent, name = ref.rsplit("/", 1)
+    d = _drive_get({"path": parent})
+    hit = [f for f in d.get("files") or [] if f["name"].lower() == name.lower()]
+    if not hit:
+        die(f"no document called '{name}' in {parent}. List it with `ukco drive ls {parent}`")
+    return hit[0]
+
+
+def _drive_where(f: dict) -> str:
+    return "/".join(x for x in (f.get("company"), f.get("folder")) if x)
+
+
+def cmd_drive(a):
+    if not load_token():
+        die("not signed in to uk-company cloud: run `ukco login` (or /uk-company:setup)", 3)
+    try:
+        if a.action == "ls":
+            d = _drive_get({"path": (a.path or "").strip("/")}) if a.path else _drive_get()
+            if a.json:
+                print(json.dumps(d, indent=2))
+                return
+            u, plan = d.get("usage") or {}, d.get("plan") or {}
+            if not a.path:
+                limit = f"{_fmt_bytes(u.get('limit'))}" if u.get("included") else "none on this plan"
+                print(f"UK Company Drive ({plan.get('name')} plan): {_fmt_bytes(u.get('used'))} used of {limit}, "
+                      f"{u.get('files', 0)} document(s).")
+                if not u.get("included"):
+                    print(f"The {plan.get('name')} plan has no Drive storage; documents already there stay readable. "
+                          f"See {server_url()}/pricing")
+            else:
+                print(f"{d.get('path')}/")
+            for f in d.get("folders") or []:
+                print(f"  {f['path'] + '/':<40} {f.get('files', 0)} document(s), {_fmt_bytes(f.get('bytes'))}")
+            for f in d.get("files") or []:
+                when = dt.datetime.fromtimestamp(f["updated_at"]).strftime("%Y-%m-%d %H:%M")
+                print(f"  {f['id']}  {when}  {_fmt_bytes(f['size']):>9}  {f['name']}")
+            if not a.path and d.get("recent"):
+                print("Recent:")
+                for f in d["recent"][:5]:
+                    print(f"  {f['id']}  {_drive_where(f)}/{f['name']}  ({_fmt_bytes(f['size'])})")
+            if a.path and not (d.get("folders") or d.get("files")):
+                print("  (empty)")
+            return
+        if a.action == "put":
+            src = Path(a.path or "").expanduser()
+            if not a.path or not src.is_file():
+                die(f"no such file: {a.path}")
+            size = src.stat().st_size
+            if size > DRIVE_MAX_BYTES:
+                die(f"{src.name} is {_fmt_bytes(size)}; the Drive takes documents up to {_fmt_bytes(DRIVE_MAX_BYTES)}")
+            u = _drive_get().get("usage") or {}
+            if not u.get("included"):
+                die(f"the workspace's plan does not include UK Company Drive (Starter and Pro do). See {server_url()}/pricing", 3)
+            if u.get("used", 0) + size > u.get("limit", 0):
+                die(f"not enough Drive space: {_fmt_bytes(u.get('limit', 0) - u.get('used', 0))} left, "
+                    f"{src.name} is {_fmt_bytes(size)}. See {server_url()}/pricing", 3)
+            company = (a.company or config().get("active") or "general").strip().lower()
+            loc = "/".join(x for x in (company, (a.folder or "").strip("/")) if x)
+            q = urllib.parse.urlencode({"path": loc, "name": a.name or src.name, **({"replace": "1"} if a.replace else {})})
+            with open(src, "rb") as fh:
+                _, _, raw = cloud_http("POST", f"/drive/files?{q}", fh, headers={"Content-Length": str(size)}, timeout=900)
+            f = json.loads(raw)["file"]
+            if a.json:
+                print(json.dumps(f, indent=2))
+            else:
+                renamed = f" (saved as {f['name']}: that name was taken)" if f["name"] != (a.name or src.name) else ""
+                print(f"Uploaded to UK Company Drive: {_drive_where(f)}/{f['name']} ({_fmt_bytes(f['size'])}), id {f['id']}{renamed}")
+                print(f"  {server_url()}/drive/view/{f['id']}")
+            return
+        if a.action == "get":
+            if not a.path:
+                die("say which document: `ukco drive get <id | company/folder/name>`")
+            f = _drive_resolve(a.path)
+            out = Path(a.out).expanduser() if a.out else Path.cwd() / f["name"]
+            if out.is_dir():
+                out = out / f["name"]
+            if out.exists() and not a.force:
+                die(f"{out} already exists; use --out <path> or --force")
+            tmp = out.with_name(f".{out.name}.part")
+            with open(tmp, "wb") as fh:
+                cloud_http("GET", f"/drive/files/{f['id']}", sink=fh, timeout=900)
+            if _sha_bytes(tmp.read_bytes()) != f["sha256"]:
+                tmp.unlink()
+                die("the download did not match the document's checksum; try again")
+            tmp.replace(out)
+            print(json.dumps({"saved": str(out), **f}, indent=2) if a.json else f"Saved {_drive_where(f)}/{f['name']} to {out}")
+            return
+        if a.action == "rm":
+            if not a.path:
+                die("say which document: `ukco drive rm <id | company/folder/name>`")
+            f = _drive_resolve(a.path)
+            cloud_json("DELETE", f"/drive/files/{f['id']}", timeout=30)
+            print(f"Deleted {_drive_where(f)}/{f['name']} from UK Company Drive.")
+            return
+        if a.action == "mkdir":
+            if not a.path or "/" not in a.path.strip("/"):
+                die("say where: `ukco drive mkdir <company or general>/<folder>`")
+            d = cloud_json("POST", "/drive/folders", {"path": a.path.strip("/")}, timeout=30)
+            print(f"Folder ready: {d.get('path')}/")
+            return
+    except CloudError as e:
+        _drive_fail(e)
+
+
 def maybe_background_sync():
     """SessionStart: start a detached `cloud sync --quiet` on cloud plans; never waits, never fails."""
     try:
@@ -2941,6 +3097,21 @@ def main(argv=None):
     s.add_argument("--quiet", action="store_true", help="no output, never fail (background use)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_cloud)
+
+    s = sp.add_parser("drive", help="UK Company Drive: the workspace's documents (letters, receipts, statements; Starter / Pro)",
+                      description="ls [path] | put <file> [--company slug|general] [--folder F] | get <id|path> [--out P] | "
+                                  "rm <id|path> | mkdir <company>/<folder>. Paths look like acme-ltd/HMRC/letter.pdf; "
+                                  "'general' is the folder for documents of no particular company.")
+    s.add_argument("action", choices=["ls", "put", "get", "rm", "mkdir"])
+    s.add_argument("path", nargs="?", help="ls/mkdir: a folder; put: the local file; get/rm: a document id or path")
+    s.add_argument("--company", dest="company_sub", help="put: company folder (slug, or 'general'; default: the active company)")
+    s.add_argument("--folder", help="put: folder inside the company folder, e.g. HMRC or 'Bank/2026' (created if missing)")
+    s.add_argument("--name", help="put: name to store it under (default: the file's name)")
+    s.add_argument("--replace", action="store_true", help="put: overwrite a document of the same name (owner only)")
+    s.add_argument("--out", help="get: where to save (file or directory; default: current directory)")
+    s.add_argument("--force", action="store_true", help="get: overwrite an existing local file")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_drive)
 
     s = sp.add_parser("local", help="show the knowledge on this computer on the website (read-only, 127.0.0.1 only)")
     s.add_argument("--port", type=int, default=0, help="port to listen on (default: a free one)")

@@ -48,6 +48,21 @@ The ledger is a CSV at `~/.ukco/companies/<slug>/ledger.csv` with columns `id,da
 
 Keep these for at least 6 years: invoices issued and received, receipts, bank statements, payroll records, mileage logs, dividend minutes and vouchers, and the VAT digital records (MTD). Suggest a folder such as `~/.ukco/companies/<slug>/receipts/YYYY-MM/` and put the ledger `id` in receipt filenames.
 
+## Filing documents in UK Company Drive (Starter / Pro)
+
+When the user gives you a receipt, invoice, bank statement or an official letter (HMRC, Companies House, the bank) as a file, and you have processed it, also save the file in the workspace's **UK Company Drive** so everyone in the workspace has it:
+
+```bash
+$UKCO drive put "<file>" --company <slug> --folder <Receipts|Invoices|Bank|HMRC|Companies House|Accounts|Payroll|Contracts>
+# e.g. --folder "Receipts/2026-12"; use --company general for documents of no particular company
+# --name "2026-12-03 Stationery L0042.jpg" to give it a clearer name (include the ledger id for receipts)
+```
+
+- Do this only for files the user handed you or asked you to file, never for email attachments you have not been given.
+- Exit code 3 means the user is not signed in, or the plan has no Drive or no room: say so once in a sentence (Starter and Pro include it) and carry on; the local copy is enough.
+- `$UKCO drive ls [<company>/<folder>]` lists what is there; `$UKCO drive get <id|path> --out <dir>` downloads. Only the workspace owner can delete (`$UKCO drive rm`), so never delete on a member's behalf.
+- Never upload files containing passwords, one-time codes or full card numbers.
+
 ## Limits
 
 The ledger is cash based. At year end the `accounts` skill adds accruals, prepayments, debtors, creditors, depreciation and a bank reconciliation to turn this into statutory accounts.

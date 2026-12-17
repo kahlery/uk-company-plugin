@@ -9,7 +9,7 @@
 	const current = (href, also = []) =>
 		[href, ...also].some((h) => page.url.pathname === h || (h !== '/' && page.url.pathname.startsWith(h + '/'))) ? 'page' : undefined;
 	// The knowledge browser uses the full width for its two panes.
-	const wide = $derived(/^\/(knowledge|local)(\/|$)/.test(page.url.pathname));
+	const wide = $derived(/^\/(knowledge|local|drive)(\/|$)/.test(page.url.pathname));
 	const home = $derived(data.user ? '/dashboard' : '/');
 
 	const nav = $derived(
@@ -18,6 +18,7 @@
 					{ href: '/dashboard', label: 'Home', icon: 'home' },
 					{ href: '/knowledge', label: 'Knowledge', icon: 'menu_book' },
 					...(!data.workspace?.cloud ? [{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer' }] : []),
+					{ href: '/drive', label: 'Drive', icon: 'hard_drive' },
 					{ href: '/workspace', label: 'Workspace', icon: 'groups', also: ['/invite'] },
 					{ href: '/account', label: 'Account', icon: 'account_circle', also: ['/pricing', '/billing', '/device'] },
 					...(data.user.admin ? [{ href: '/admin', label: 'Admin', icon: 'verified_user' }] : [])

@@ -16,7 +16,7 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"start": "node build",
-		"test": "bash tests/e2e-plugin.sh",
+		"test": "bash tests/e2e-plugin.sh && bash tests/drive.sh",
 		"prepare": "svelte-kit sync || echo ''"
 	},
 	"dependencies": {

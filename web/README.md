@@ -42,6 +42,24 @@ not a government service.
   - `GET | PUT | DELETE /api/v1/companies/:company/files/:path`. `PUT` takes the raw file and
     `X-Base-Version: <version last seen>` (0 for a new file). A mismatch is `409 conflict`, so a newer cloud copy
     is never overwritten. Plan limits answer `402` with `plan_required`, `company_limit` or `storage_limit`.
+- **UK Company Drive** (`src/lib/server/drive.js`, `/drive`): per-workspace document storage (letters, receipts,
+  statements; PDFs, images, spreadsheets). Quotas are `driveBytes` in `plans.js` (Free 0, Starter 1 GB, Pro 10 GB;
+  100 MB per document). Documents are files at `DRIVE_DIR/<workspace id>/<random id>` (default `drive/` next to the
+  database; dirs 750, files 640); names, folders, size, type, SHA-256 and uploader are in `drive_files` /
+  `drive_folders`. A user-supplied name is never a path. Uploads are streamed to disk and stop as soon as they pass
+  the size limit or the plan's storage (the rest of the body is read and dropped, so the client gets a clean
+  `413`/`402`). Top folders: General plus the workspace's companies (within the plan's company limit); suggested
+  subfolders per company. Owners and members upload, rename and move; only owners delete. Over quota (e.g. after a
+  downgrade) documents stay readable, downloadable and deletable; uploads are refused (`drive_full`,
+  `drive_plan_required`). Downloads: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`,
+  RFC 5987 file names; only PDFs and PNG/JPEG/GIF/WebP whose first bytes match are ever `inline` (and framable by
+  this site), everything else (SVG and HTML included) is an attachment. The website's upload endpoint
+  (`POST /drive/upload`) needs a same-origin `Origin` and `X-Ukco-Upload: 1`. Deleting a workspace's cloud data
+  deletes its Drive.
+  - `GET /api/v1/drive` (usage and top folders; `?path=<company>/<folder>` lists a folder, `?q=` searches names)
+  - `POST /api/v1/drive/files?path=<company>/<folder>&name=<name>[&replace=1]` (raw body)
+  - `GET | PATCH | DELETE /api/v1/drive/files/:id` (`?meta=1` for JSON; PATCH `{name, path}`; DELETE owner only)
+  - `POST /api/v1/drive/folders` `{path}`, `DELETE /api/v1/drive/folders?path=` (owner only)
 - **Billing:** Stripe Checkout (subscription mode) and the Stripe customer portal. `POST /api/stripe/webhook` keeps
   the plan in step with the subscription (`checkout.session.completed`, `customer.subscription.*`).
 - **Administrators and complimentary plans** (`src/lib/server/admin.js`, `/admin`): a user with `users.is_admin = 1`
@@ -125,6 +143,7 @@ What the owner needs to do once:
    On a server with no other Caddy sites, `deploy/Caddyfile` can be used as the whole `/etc/caddy/Caddyfile`.
 
    To update later: `cd /opt/ukcompany && sudo git pull && cd web && sudo npm ci && sudo npm run build && sudo systemctl restart ukcompany`.
-4. Back up `/var/lib/ukcompany/ukcompany.sqlite` (for example `sqlite3 ... ".backup ..."` nightly).
+4. Back up `/var/lib/ukcompany/ukcompany.sqlite` (for example `sqlite3 ... ".backup ..."` nightly) and the Drive
+   documents in `/var/lib/ukcompany/drive/`.
 
 Test a payment end to end with Stripe test keys and card `4242 4242 4242 4242` before switching to live keys.

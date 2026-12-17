@@ -3,6 +3,7 @@ import { PLANS, planById } from '#lib/plans.js';
 import { isAdmin, parseOverride, setPlanOverride } from '#lib/server/admin.js';
 import { getDb } from '#lib/server/db.js';
 import { listCompanies, usage } from '#lib/server/storage.js';
+import { driveUsage } from '#lib/server/drive.js';
 import { portal } from '#lib/server/billing.js';
 import { label, personalWorkspace } from '#lib/server/workspace.js';
 
@@ -30,6 +31,7 @@ export function load({ locals }) {
 		cancelAt: owner && user.cancel_at ? Number(user.cancel_at) : null,
 		hasBilling: owner && Boolean(user.stripe_customer_id),
 		usage: usage(ws.id),
+		drive: driveUsage(ws.id),
 		companies: listCompanies(ws.id),
 		personalId: personalWorkspace(user.id).id,
 		tokens
