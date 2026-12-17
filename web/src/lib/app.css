@@ -1060,3 +1060,19 @@ footer.site-footer .small { font: var(--md-sys-typescale-body-small); letter-spa
 
 .icon-button.inline-icon { display: inline-flex; vertical-align: middle; margin-top: -6px; }
 .banner.warning, .auth-card .banner { font: var(--md-sys-typescale-body-medium); }
+
+/* Logo buttons: the rail lion and the phone top-bar lion open the site details (the footer is only on the landing page). */
+button.rail-logo { border: 0; padding: 0; background: none; cursor: pointer; }
+button.rail-logo:hover { background: var(--md-sys-color-surface-container); }
+.brand-mark-button { display: none; border: 0; padding: 4px; margin: -4px 0 -4px -4px; background: none; border-radius: var(--md-sys-shape-corner-full); cursor: pointer; line-height: 0; }
+.brand-mark-button:hover { background: var(--md-sys-color-surface-container); }
+@media (max-width: 599px) { .brand-mark-button { display: inline-block; } }
+.site-info { text-align: center; font: var(--md-sys-typescale-body-medium); letter-spacing: 0.25px; color: var(--md-sys-color-on-surface-variant); }
+.site-info .footer-inner { padding: var(--space-2) 0 0 !important; }
+.site-info .footer-inner::before, .site-info .footer-meta img { display: none; }
+.site-info .footer-nav { gap: var(--space-5); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.site-info .footer-rule { margin: var(--space-5) auto; }
+.site-info a { color: var(--md-sys-color-on-surface); text-decoration: none; }
+.site-info a:hover { color: var(--md-sys-color-primary); text-decoration: underline; }
+.site-info .small { font: var(--md-sys-typescale-body-small); letter-spacing: 0.4px; }
+@media (max-width: 599px) { .site-info .footer-nav { grid-template-columns: 1fr 1fr; } }
