@@ -11,7 +11,8 @@ export async function checkout(user, planId, url) {
 	if (!stripeConfigured()) return { error: 'Payments are not set up yet. Try again later.' };
 	const price = priceIdFor(planId);
 	if (!price) return { error: 'That plan cannot be bought online yet.' };
-	if (user.stripe_subscription_id && user.plan !== 'free') return portal(user, url);
+	// A paying subscriber changes plan in the portal (`paid_plan`: an administrator's complimentary plan is not a subscription).
+	if (user.stripe_subscription_id && (user.paid_plan ?? user.plan) !== 'free') return portal(user, url);
 	const customer = await customerFor(user);
 	const session = await stripe().checkout.sessions.create({
 		mode: 'subscription',

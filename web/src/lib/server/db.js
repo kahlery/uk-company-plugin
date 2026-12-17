@@ -80,6 +80,15 @@ CREATE TABLE IF NOT EXISTS files (
 	updated_at INTEGER NOT NULL,
 	PRIMARY KEY (workspace_id, company, path)
 );
+CREATE TABLE IF NOT EXISTS admin_audit (
+	id INTEGER PRIMARY KEY,
+	admin_id INTEGER NOT NULL,
+	target_id INTEGER NOT NULL,
+	action TEXT NOT NULL,
+	old TEXT,
+	new TEXT,
+	at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS stripe_events (
 	id TEXT PRIMARY KEY,
 	received_at INTEGER NOT NULL
@@ -95,6 +104,10 @@ export function getDb() {
 	// Columns added after the first release: CREATE TABLE IF NOT EXISTS leaves an existing table as it was.
 	const cols = new Set(/** @type {any[]} */ (db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name));
 	if (!cols.has('cancel_at')) db.exec('ALTER TABLE users ADD COLUMN cancel_at INTEGER');
+	// Administrators are marked only here, in the database (see README); there is no way to become one on the site.
+	if (!cols.has('is_admin')) db.exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
+	// A plan given by an administrator without payment. It wins over `plan`, which only Stripe webhooks change.
+	if (!cols.has('plan_override')) db.exec('ALTER TABLE users ADD COLUMN plan_override TEXT');
 	migrateWorkspaces(db);
 	migrateInvites(db);
 	return db;

@@ -55,6 +55,12 @@ export function planById(id) {
 	return PLANS.find((p) => p.id === id) ?? PLANS[0];
 }
 
+/** The plan a user actually has: an administrator's complimentary plan (`plan_override`) wins over the plan paid for
+ * with Stripe (`plan`, which only webhooks change). @param {string | null | undefined} override @param {string | null | undefined} paid */
+export function effectivePlanId(override, paid) {
+	return override && PLANS.some((p) => p.id === override) ? override : planById(paid).id;
+}
+
 /** "Just you" or "Up to N people". @param {Plan} plan */
 export const seatsLabel = (plan) => (plan.seats <= 1 ? 'Just you' : `Up to ${plan.seats} people`);
 
