@@ -1052,6 +1052,8 @@ footer.site-footer .small { font: var(--md-sys-typescale-body-small); letter-spa
 .quick .icon { color: var(--md-sys-color-primary); }
 .phone-only { display: none; }
 @media (max-width: 599px) { .rail-items > li.phone-only { display: contents; } }
+/* The phone bar keeps at most five destinations (M3); This computer is reached from Knowledge, Admin from Account. */
+@media (max-width: 599px) { .rail-items > li.rail-only { display: none; } }
 /* The bottom bar is too narrow for long labels: show a short one there. */
 .label-short { display: none; }
 @media (max-width: 599px) { .label-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .label-short { display: inline; } }

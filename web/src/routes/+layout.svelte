@@ -17,11 +17,11 @@
 			? [
 					{ href: '/dashboard', label: 'Home', icon: 'home' },
 					{ href: '/knowledge', label: 'Knowledge', icon: 'menu_book' },
-					...(!data.workspace?.cloud ? [{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer' }] : []),
+					...(!data.workspace?.cloud ? [{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer', railOnly: true }] : []),
 					{ href: '/drive', label: 'Drive', icon: 'hard_drive' },
 					{ href: '/workspace', label: 'Workspace', icon: 'groups', also: ['/invite'] },
 					{ href: '/account', label: 'Account', icon: 'account_circle', also: ['/pricing', '/billing', '/device'] },
-					...(data.user.admin ? [{ href: '/admin', label: 'Admin', icon: 'verified_user' }] : [])
+					...(data.user.admin ? [{ href: '/admin', label: 'Admin', icon: 'verified_user', railOnly: true }] : [])
 				]
 			: [
 					{ href: '/', label: 'Home', icon: 'home' },
@@ -38,7 +38,7 @@
 	<ul class="rail-items">
 		{#each nav as item (item.href)}
 			{@const on = current(item.href, item.also)}
-			<li class:phone-only={item.phoneOnly}>
+			<li class:phone-only={item.phoneOnly} class:rail-only={item.railOnly}>
 				<a href={item.href} class="rail-item" aria-current={on}><span class="rail-indicator"><Icon name={item.icon} filled={!!on} /></span><span class="rail-label">{#if item.short}<span class="label-long">{item.label}</span><span class="label-short" aria-hidden="true">{item.short}</span>{:else}{item.label}{/if}</span></a>
 			</li>
 		{/each}
