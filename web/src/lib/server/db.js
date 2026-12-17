@@ -52,11 +52,20 @@ CREATE TABLE IF NOT EXISTS workspaces (
 CREATE TABLE IF NOT EXISTS workspace_members (
 	workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
 	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-	role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+	role TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'member')),
 	joined_at INTEGER NOT NULL,
 	PRIMARY KEY (workspace_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS workspace_members_user ON workspace_members(user_id);
+-- Who receives the plugin's emails (deadline reminders, the weekly update) for a workspace: members only. The owner and
+-- admins add and remove anyone; a member can only take themselves off (and back on).
+CREATE TABLE IF NOT EXISTS workspace_mail_list (
+	workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	added_at INTEGER NOT NULL,
+	PRIMARY KEY (workspace_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS workspace_invites (
 	id INTEGER PRIMARY KEY,
 	workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -135,6 +144,8 @@ export function getDb() {
 	if (!cols.has('plan_override')) db.exec('ALTER TABLE users ADD COLUMN plan_override TEXT');
 	migrateWorkspaces(db);
 	migrateInvites(db);
+	migrateRoles(db);
+	migrateMailList(db);
 	return db;
 }
 
@@ -203,13 +214,57 @@ function migrateInvites(db) {
 	}
 }
 
+/** Workspaces from before 0.11.0 allow only the roles owner and member: rebuild workspace_members so that 'admin' is
+ * allowed too. Every row keeps its role. Safe to run on every start. @param {DatabaseSync} db */
+function migrateRoles(db) {
+	const t = /** @type {any} */ (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'workspace_members'").get());
+	if (!t || String(t.sql).includes("'admin'")) return;
+	db.exec('BEGIN IMMEDIATE');
+	try {
+		db.exec(`CREATE TABLE workspace_members_new (
+			workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			role TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'member')),
+			joined_at INTEGER NOT NULL,
+			PRIMARY KEY (workspace_id, user_id));
+		INSERT INTO workspace_members_new (workspace_id, user_id, role, joined_at) SELECT workspace_id, user_id, role, joined_at FROM workspace_members;
+		DROP TABLE workspace_members;
+		ALTER TABLE workspace_members_new RENAME TO workspace_members;
+		CREATE INDEX IF NOT EXISTS workspace_members_user ON workspace_members(user_id);`);
+		db.exec('COMMIT');
+	} catch (e) {
+		if (db.isTransaction) db.exec('ROLLBACK');
+		throw e;
+	}
+}
+
+/** Once (user_version 2): every workspace's owner is put on its mail list. Run once, so an owner who later takes
+ * themselves off stays off. New workspaces get their owner in ensurePersonalWorkspaces. @param {DatabaseSync} db */
+function migrateMailList(db) {
+	if (Number(/** @type {any} */ (db.prepare('PRAGMA user_version').get()).user_version) >= 2) return;
+	db.exec('BEGIN IMMEDIATE');
+	try {
+		db.prepare('INSERT OR IGNORE INTO workspace_mail_list (workspace_id, user_id, added_by, added_at) SELECT id, owner_id, owner_id, ? FROM workspaces').run(now());
+		db.exec('PRAGMA user_version = 2');
+		db.exec('COMMIT');
+	} catch (e) {
+		if (db.isTransaction) db.exec('ROLLBACK');
+		throw e;
+	}
+}
+
 /** The name a new workspace gets; the owner can rename it. @param {string} email */
 export const defaultWorkspaceName = (email) => `${email}’s workspace`;
 
 /** @param {DatabaseSync} db */
 export function ensurePersonalWorkspaces(db) {
 	const t = now();
-	db.prepare("INSERT INTO workspaces (owner_id, name, created_at) SELECT id, email || '’s workspace', ? FROM users WHERE id NOT IN (SELECT owner_id FROM workspaces)").run(t);
+	const created = /** @type {any[]} */ (
+		db.prepare("INSERT INTO workspaces (owner_id, name, created_at) SELECT id, email || '’s workspace', ? FROM users WHERE id NOT IN (SELECT owner_id FROM workspaces) RETURNING id, owner_id").all(t)
+	);
+	// A new workspace starts with its owner on the mail list (they can take themselves off).
+	const onList = db.prepare('INSERT OR IGNORE INTO workspace_mail_list (workspace_id, user_id, added_by, added_at) VALUES (?, ?, ?, ?)');
+	for (const w of created) onList.run(w.id, w.owner_id, w.owner_id, t);
 
 	db.prepare(
 		`INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)

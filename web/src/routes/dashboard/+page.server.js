@@ -31,7 +31,7 @@ export function load({ locals }) {
 	});
 	return {
 		email: user.email,
-		ws: { id: ws.id, name: label(ws), owner: ws.role === 'owner', owner_email: ws.owner_email, personal: ws.personal },
+		ws: { id: ws.id, name: label(ws), owner: ws.role === 'owner', manager: ws.role === 'owner' || ws.role === 'admin', owner_email: ws.owner_email, personal: ws.personal },
 		plan,
 		seats: seats(ws),
 		usage: usage(ws.id),

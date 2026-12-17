@@ -23,6 +23,7 @@ $UKCO companies
 ```
 
 - **Email address(es)** for the emails (`notify_email`; several allowed, separated by commas, e.g. `a@example.com, b@example.com`). Use one the user types or the address of their connected mailbox; confirm it.
+- **Workspace mail list (cloud).** When the user is signed in to uk-company cloud, the jobs also email everyone on the workspace's mail list (`$UKCO cloud mail-list` shows it). The workspace owner and admins add members to it on the website's Workspace page; each member can take themselves off. Signed out or offline, the jobs use `notify_email` only. Tell the user this when they share a workspace.
 - **Deadline source.** Either a company profile (`/uk-company:setup`) or a Google Calendar holding the deadlines. If the user has Google Calendar connected and no deadline calendar yet, offer to create one with the `deadlines` skill (one event per deadline, on the due date). Record the calendar's name as `reminder_calendar`.
 - **Times.** Default: reminders every day 08:00, weekly update Monday 08:00, in the user's time zone.
 - **Mail connector.** An email-sending tool (Gmail or Outlook connector) must be connected; Google Calendar too if a calendar is the deadline source. If missing, tell the user to connect it in claude.ai → Settings → Connectors.

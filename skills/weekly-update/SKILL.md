@@ -29,7 +29,7 @@ $UKCO config            # notify_email, plugin_source_dir, language
 
 - **Mail connector is required.** Check that an email-sending tool is available, for example `mcp__claude_ai_Gmail__send_message` (any connected Gmail / Outlook "send" tool is acceptable).
   - If none is available: still do steps 1–5 and write the digest to `UKCO_HOME/updates/latest.md`. Then print a line starting with `UKCO_FAILED: mail connector missing` and stop. The runner turns that line into a desktop notification.
-- `notify_email` must be set. If it is missing, print `UKCO_FAILED: notify_email not set` after writing the digest.
+- Recipients: `$UKCO cloud mail-list --recipients --json` gives `to`, the local `notify_email` addresses plus the cloud workspace's mail list (members the workspace owner or an admin added on the website). Signed out or offline, it falls back to `notify_email` alone. If `to` is empty, print `UKCO_FAILED: notify_email not set` after writing the digest.
 
 ## 1. Fetch
 
@@ -155,7 +155,7 @@ Email requirements:
   $UKCO email-html /tmp/weekly-email.json --out /tmp/weekly-email.html --text-out /tmp/weekly-email.txt
   ```
   Send the `.html` content as `htmlBody` and the `.txt` content as the plain-text `body`. See **Email spec** below.
-- Send it to `notify_email` (`notify_email` may hold several addresses separated by commas: put every one of them in the `to` field of the one email).
+- Send it to every address in `to` from `$UKCO cloud mail-list --recipients --json` (step 0): one email with all of them in its `to` field.
 - Subject: `[UK company] Weekly tax & compliance update – <n> new items` (or `– no changes` for the heartbeat).
 - Sections (omit any that are empty):
   1. **Applied automatically**: each rate or text change, old → new, effective date, source link.
@@ -253,5 +253,5 @@ For users who installed the plugin and want their own weekly briefing without a 
 - No saved state: fetch with `$UKCO updates fetch --since-days 7 --json` (only items and pages updated in the last 7 days; nothing is written to disk). Skip `updates commit`.
 - Do steps 2 and 3 as usual, but **do not run `rates-set` or edit any plugin file**. List any figure that differs from `$UKCO rates` under "Needs your review" with the official link; the maintainer's run applies it.
 - Do step 5b for every company in the user's store. The prompt names the store: a persistent private directory (`UKCO_HOME=<dir>`, for example a project's shared files folder). Without a store, use the company details given in the prompt and only report.
-- Step 6: send the email with the plugin's email layout (`$UKCO email-html`, see **Email spec**), English by default, to the `notify_email` given in the prompt or config, including the upcoming deadlines if a deadline source is available (see the `reminders` skill). If no mail tool is available, print the digest and `UKCO_FAILED: mail connector missing`.
+- Step 6: send the email with the plugin's email layout (`$UKCO email-html`, see **Email spec**), English by default, to the `notify_email` given in the prompt or config plus the workspace's cloud mail list when signed in (`$UKCO cloud mail-list --recipients --json`, one email with every address in `to`), including the upcoming deadlines if a deadline source is available (see the `reminders` skill). If no mail tool is available, print the digest and `UKCO_FAILED: mail connector missing`.
 - The cloud environment must allow `www.gov.uk`, `www.legislation.gov.uk`, `companieshouse.blog.gov.uk` and `assets.publishing.service.gov.uk`. If every source fails with a network error, say so in one line and stop.

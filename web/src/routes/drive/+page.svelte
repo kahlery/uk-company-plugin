@@ -348,7 +348,7 @@
 				{/snippet}
 			</Card>
 			<Card variant="outlined" title="Who can do what" icon="groups">
-				<p class="small">Everyone in <strong>{data.wsName}</strong> can open, upload, rename and move documents. {data.owner ? 'Only you, the owner, can delete them.' : `Only the owner, ${data.ownerEmail}, can delete them.`}</p>
+				<p class="small">Everyone in <strong>{data.wsName}</strong> can open, upload, rename and move documents. {data.owner ? 'Only you, the owner, can delete them (admins cannot).' : `Only the owner, ${data.ownerEmail}, can delete them; admins and members cannot.`}</p>
 			</Card>
 			<Card variant="tonal" title="Ask Claude to file it" icon="mail">
 				<p class="small">When Claude reads a letter from HMRC or Companies House, or a receipt, it can save the PDF here: “save this letter to the Drive”.</p>

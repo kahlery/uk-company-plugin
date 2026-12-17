@@ -38,8 +38,15 @@
 			</form>
 		{/if}
 	</div>
-{:else if form?.error}
+{:else if form?.error && !form?.admin}
 	<div class="error-summary" role="alert"><h2>There is a problem</h2><p>{form.error}</p></div>
+{/if}
+
+{#if data.admin}
+	<div class="notification" role="note">
+		<h2 class="title" style="margin: 0 0 8px; font: var(--md-sys-typescale-title-medium)">You are an administrator</h2>
+		<p>You are an administrator: set your plan on the <a href="/account#plan">Account page</a>. Plans are not bought through checkout for administrator accounts.</p>
+	</div>
 {/if}
 
 <div class="plans">
@@ -57,6 +64,8 @@
 			</ul>
 			{#if mine}
 				<p class="current-note"><Icon name="check_circle" size={20} />You are on this plan</p>
+			{:else if data.admin}
+				<a class="button tonal" href="/account#plan"><Icon name="settings" />Set on the Account page</a>
 			{:else if plan.id === 'free'}
 				{#if !data.current}<a class="button tonal" href="/create-account">Create a free account</a>{:else}<p class="current-note muted">Cancel a paid plan on the Account page</p>{/if}
 			{:else}
@@ -102,7 +111,7 @@
 		</details>
 		<details>
 			<summary>What do members get?</summary>
-			<p>Members read the workspace’s company knowledge on this site and in Claude Code, and their plugin can add companies and files. Only the owner manages the plan, billing and people, and only the owner can delete cloud files.</p>
+			<p>Members read the workspace’s company knowledge on this site and in Claude Code, and their plugin can add companies and files. The owner can make a member an admin: admins also invite and remove members and choose who gets the reminder emails. Only the owner manages the plan, billing and admins, and only the owner can delete cloud files.</p>
 		</details>
 		<details>
 			<summary>What happens if I move to a smaller plan?</summary>

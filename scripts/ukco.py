@@ -1532,7 +1532,7 @@ def recent_update_note(days=7) -> str:
 # ========================================================= local store helpers
 # Company knowledge lives in the user's own store ($UKCO_HOME, one folder per company). On a Starter or Pro plan it
 # is also synced with uk-company cloud (see "cloud" below); on Free, or signed out, it stays local only.
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 
 
 class LocalFallback(Exception):
@@ -2437,7 +2437,51 @@ def cmd_cloud_use(a):
         print("Its plan keeps knowledge on each computer only; nothing is synced.")
 
 
+def _notify_emails() -> list[str]:
+    """The addresses in the local notify_email setting (one, or several separated by commas)."""
+    raw = str(config().get("notify_email") or "")
+    return [x for x in dict.fromkeys(x.strip() for x in re.split(r"[,;\s]+", raw)) if x]
+
+
+def cmd_cloud_mail_list(a):
+    """The workspace's mail list from the cloud. With --recipients: who the plugin's emails go to, i.e. the local
+    notify_email addresses plus the cloud list; signed out, offline or refused, notify_email alone (never fails)."""
+    local = _notify_emails()
+    cloud, ws, problem = [], None, None
+    if not load_token():
+        problem = "not signed in to uk-company cloud"
+    else:
+        try:
+            d = cloud_json("GET", "/workspaces/current/mail-list", timeout=15)
+            cloud = [str(x) for x in d.get("mail_list") or [] if isinstance(x, str) and "@" in x]
+            ws = d.get("workspace")
+        except CloudError as e:
+            problem = str(e)
+    if not a.recipients:
+        if problem:
+            die(problem if load_token() else f"{problem}: run `ukco login`")
+        if a.json:
+            print(json.dumps({"workspace": ws, "mail_list": cloud}, indent=2))
+        else:
+            print(", ".join(cloud) if cloud else "The workspace's mail list is empty.")
+        return
+    seen, to = set(), []
+    for x in local + cloud:
+        if x.lower() not in seen:
+            seen.add(x.lower()); to.append(x)
+    out = {"to": to, "notify_email": local, "mail_list": cloud, "workspace": ws,
+           "source": "notify_email + cloud mail list" if not problem else "notify_email only", "note": problem}
+    if a.json:
+        print(json.dumps(out, indent=2))
+        return
+    if problem:
+        note(f"cloud mail list not used ({problem}); sending to notify_email only")
+    print(", ".join(to))
+
+
 def cmd_cloud(a):
+    if a.action == "mail-list":
+        return cmd_cloud_mail_list(a)
     if a.action in ("workspaces", "use"):
         if not load_token():
             die("not signed in to uk-company cloud: run `ukco login` (or /uk-company:setup)")
@@ -3090,11 +3134,14 @@ def main(argv=None):
     s.set_defaults(fn=cmd_whoami)
 
     s = sp.add_parser("cloud", help="sync company knowledge with uk-company cloud (Starter / Pro plans)")
-    s.add_argument("action", choices=["status", "pull", "push", "sync", "resolve", "workspaces", "use"])
+    s.add_argument("action", choices=["status", "pull", "push", "sync", "resolve", "workspaces", "use", "mail-list"])
     s.add_argument("path", nargs="?", help="resolve: the merged file, e.g. knowledge/INDEX.md (none: list conflicts); "
                                            "use: workspace id, owner email or 'personal'")
     s.add_argument("--all", action="store_true", help="every company in the store, not only the active one")
     s.add_argument("--quiet", action="store_true", help="no output, never fail (background use)")
+    s.add_argument("--recipients", action="store_true",
+                   help="mail-list: everyone the plugin's emails go to (notify_email + the cloud mail list; "
+                        "notify_email only when signed out or offline)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_cloud)
 

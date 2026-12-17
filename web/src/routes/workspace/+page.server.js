@@ -3,8 +3,8 @@ import { planById, seatsLabel } from '#lib/plans.js';
 import { usage } from '#lib/server/storage.js';
 import { driveUsage } from '#lib/server/drive.js';
 import {
-	INVITE_DAYS, NAME_MAX, WS_COOKIE, WorkspaceError, createInvite, deleteWorkspaceData, label, leave, members, membership, pendingInvites,
-	personalWorkspace, removeMember, renameWorkspace, revokeInvite, seats, workspacesOf
+	INVITE_DAYS, NAME_MAX, WS_COOKIE, WorkspaceError, canManage, createInvite, deleteWorkspaceData, label, leave, members, membership, pendingInvites,
+	personalWorkspace, removeMember, renameWorkspace, revokeInvite, seats, setMailList, setRole, workspacesOf
 } from '#lib/server/workspace.js';
 
 /** @param {URL} url */
@@ -15,7 +15,7 @@ export function load({ locals, url }) {
 	if (!locals.user || !locals.workspace) redirect(303, '/sign-in?next=/workspace');
 	const ws = locals.workspace;
 	const { stripePriceEnv, ...plan } = planById(ws.plan);
-	const owner = ws.role === 'owner';
+	const manager = canManage(ws);
 	return {
 		ws: { id: ws.id, name: label(ws), owner_email: ws.owner_email, role: ws.role, personal: ws.personal },
 		nameMax: NAME_MAX,
@@ -26,8 +26,8 @@ export function load({ locals, url }) {
 		seatsText: seatsLabel(planById(ws.plan)),
 		seats: seats(ws),
 		members: members(ws.id).map((m) => ({ ...m, you: m.id === locals.user.id })),
-		// Only the owner sees pending invites. Their links are stored hashed, so they are shown once, when created.
-		invites: owner ? pendingInvites(ws.id) : [],
+		// Only the owner and admins see pending invites. Their links are stored hashed, so they are shown once, when created.
+		invites: manager ? pendingInvites(ws.id) : [],
 		files: usage(ws.id).files + driveUsage(ws.id).files,
 		all: workspacesOf(locals.user.id).map((w) => ({ id: w.id, name: label(w), role: w.role, plan: planById(w.plan).name, current: w.id === ws.id, personal: w.personal, owner_email: w.owner_email }))
 	};
@@ -73,6 +73,25 @@ export const actions = {
 		const { ws } = need(locals);
 		const id = Number((await request.formData()).get('id'));
 		return guarded(() => ({ revoked: revokeInvite(ws, id) }));
+	},
+	role: async ({ request, locals }) => {
+		const { ws } = need(locals);
+		const f = await request.formData();
+		const id = Number(f.get('id'));
+		const role = String(f.get('role') ?? '');
+		const who = members(ws.id).find((m) => m.id === id)?.email ?? 'The member';
+		return guarded(() => ({ roleChanged: setRole(ws, id, role) ? `${who} is now ${role === 'admin' ? 'an admin' : 'a member'}.` : null }));
+	},
+	mail: async ({ request, locals }) => {
+		const { user, ws } = need(locals);
+		const f = await request.formData();
+		const id = Number(f.get('id'));
+		const on = f.get('on') === '1';
+		const who = id === user.id ? 'You' : (members(ws.id).find((m) => m.id === id)?.email ?? 'The member');
+		return guarded(() => {
+			setMailList(ws, user.id, id, on);
+			return { mailChanged: `${who} ${on ? (id === user.id ? 'now get' : 'now gets') : id === user.id ? 'no longer get' : 'no longer gets'} the reminder emails.` };
+		});
 	},
 	remove: async ({ request, locals }) => {
 		const { ws } = need(locals);
