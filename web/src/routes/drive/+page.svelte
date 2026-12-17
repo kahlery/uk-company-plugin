@@ -3,7 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '#lib/Icon.svelte';
-	import Card from '#lib/ui/Card.svelte';
+	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Meter from '#lib/ui/Meter.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -144,21 +144,39 @@
 	</div>
 {/if}
 
-<header class="page-header drive-head">
-	<div>
-		<span class="eyebrow">{data.wsName}</span>
-		<h1 class="l">UK Company Drive</h1>
-		<p class="lead">Letters from HMRC and Companies House, receipts, invoices, bank statements and signed accounts, kept together for everyone in the workspace.</p>
-	</div>
-	{#if showBrowser}
-		<div class="actions">
+<PageHeader title="UK Company Drive" icon="hard_drive" area="drive" lede="Letters, receipts, statements and signed accounts, kept together for everyone in {data.wsName}.">
+	{#snippet meta()}
+		{#if showBrowser}
+			<span class="band-meter">
+				{#if s.included}
+					<Meter value={s.used} max={s.limit} label="Storage" text="{formatBytes(s.used)} of {formatBytes(s.limit)}" over={s.over} />
+				{:else}
+					<span class="small">{formatBytes(s.used)} stored</span>
+				{/if}
+			</span>
+			<span class="small muted">{plural(s.files, 'document')} · up to {formatBytes(s.maxFile)} each</span>
+		{/if}
+	{/snippet}
+	{#snippet actions()}
+		{#if showBrowser}
+			<details class="info-pop">
+				<summary class="icon-button" aria-label="About the Drive" title="About the Drive"><Icon name="info" /></summary>
+				<div class="pop">
+					<h2>Who can do what</h2>
+					<p>Everyone in <strong>{data.wsName}</strong> can open, upload, rename and move documents. {data.owner ? 'Only you, the owner, can delete them (admins cannot).' : `Only the owner, ${data.ownerEmail}, can delete them; admins and members cannot.`}</p>
+					<h2>Ask Claude to file it</h2>
+					<p>When Claude reads a letter from HMRC or Companies House, or a receipt, it can save the PDF here: “save this letter to the Drive”.</p>
+					<h2>Storage</h2>
+					<p>Knowledge files are counted separately.{#if data.owner}{' '}<a href={s.included ? '/account' : '/pricing'}>{s.included ? 'Plan and usage' : 'Compare plans'}</a>{/if}</p>
+				</div>
+			</details>
 			{#if s.canUpload}
 				<button type="button" class="button tonal" onclick={() => dialogs?.open('folder', here)}><Icon name="create_new_folder" />New folder</button>
 				<button type="button" class="button" onclick={() => { uploadDest = here; uploader?.choose(); }}><Icon name="upload" />Upload</button>
 			{/if}
-		</div>
-	{/if}
-</header>
+		{/if}
+	{/snippet}
+</PageHeader>
 
 {#if form?.error}
 	<div class="error-summary" role="alert"><h2>That did not work</h2><p>{form.error}</p></div>
@@ -166,7 +184,7 @@
 
 {#if !showBrowser}
 	<!-- Free plan, nothing stored: what the Drive is and how to get it. -->
-	<section class="upgrade card brand" aria-labelledby="upgrade-title">
+	<section class="upgrade card area-card" aria-labelledby="upgrade-title">
 		<div class="upgrade-text">
 			<span class="upgrade-icon"><Icon name="hard_drive" size={32} /></span>
 			<h2 id="upgrade-title">UK Company Drive comes with Starter and Pro</h2>
@@ -244,7 +262,7 @@
 					<div class="folder-grid top">
 						{#each data.top as t (t.company)}
 							<a class="folder-card top" href={inHref(t.company)}>
-								<span class="fc-icon" class:general={t.company === 'general'}><Icon name={t.company === 'general' ? 'folder' : 'apartment'} filled={t.company === 'general'} /></span>
+								<span class="fc-icon {t.company === 'general' ? 'folder-tile' : 'company-tile'}"><Icon name={t.company === 'general' ? 'folder' : 'apartment'} filled={t.company === 'general'} /></span>
 								<span class="fc-text">
 									<span class="fc-name">{t.name}</span>
 									<span class="fc-sub">{t.company === 'general' ? 'Not about one company' : t.number ? `Company ${t.number}` : t.company}</span>
@@ -312,7 +330,7 @@
 							{#each folders as d (d.path)}
 								<div class="folder-card">
 									<a href={inHref(data.loc.company, d.path)} class="fc-link">
-										<span class="fc-icon"><Icon name="folder" filled /></span>
+										<span class="fc-icon folder-tile"><Icon name="folder" filled /></span>
 										<span class="fc-text">
 											<span class="fc-name">{d.name}</span>
 											<span class="fc-sub">{d.files ? `${plural(d.files, 'document')} · ${formatBytes(d.bytes)}` : 'Empty'}</span>
@@ -335,25 +353,6 @@
 			{/if}
 		</div>
 
-		<aside class="drive-side" aria-label="Storage">
-			<Card title="Storage" icon="hard_drive">
-				{#if s.included}
-					<Meter value={s.used} max={s.limit} label="Drive" text="{formatBytes(s.used)} of {formatBytes(s.limit)}" over={s.over} />
-				{:else}
-					<p class="big">{formatBytes(s.used)}</p>
-				{/if}
-				<p class="small muted">{plural(s.files, 'document')} on the {data.plan.name} plan. Up to {formatBytes(s.maxFile)} each. Knowledge files are counted separately.</p>
-				{#snippet actions()}
-					{#if data.owner}<a class="button text small" href={s.included ? '/account#plan' : '/pricing'}>{s.included ? 'Plan and usage' : 'Compare plans'}</a>{/if}
-				{/snippet}
-			</Card>
-			<Card variant="outlined" title="Who can do what" icon="groups">
-				<p class="small">Everyone in <strong>{data.wsName}</strong> can open, upload, rename and move documents. {data.owner ? 'Only you, the owner, can delete them (admins cannot).' : `Only the owner, ${data.ownerEmail}, can delete them; admins and members cannot.`}</p>
-			</Card>
-			<Card variant="tonal" title="Ask Claude to file it" icon="mail">
-				<p class="small">When Claude reads a letter from HMRC or Companies House, or a receipt, it can save the PDF here: “save this letter to the Drive”.</p>
-			</Card>
-		</aside>
 	</div>
 {/if}
 
@@ -398,7 +397,7 @@
 					<div class="row-main">
 						<a class="row-title fname" href="/drive/view/{f.id}">{f.name}</a>
 						<div class="row-sub">
-							{#if showWhere}<a class="where" href={inHref(f.company, f.folder)}>{[f.companyName, ...(f.folder ? f.folder.split('/') : [])].join(' / ')}</a>{' · '}{/if}{TYPE[f.kind]} · {formatBytes(f.size)} · {dateShort(f.updated_at)}{f.uploaded_by ? ` · ${f.uploaded_by}` : ''}
+							{#if showWhere}<a class="where" href={inHref(f.company, f.folder)}>{[f.companyName, ...(f.folder ? f.folder.split('/') : [])].join(' / ')}</a>{' · '}{/if}{TYPE[f.kind]} · {formatBytes(f.size)} · {dateShort(f.updated_at)}{#if f.uploaded_by}<span class="hide-phone"> · {f.uploaded_by}</span>{/if}
 						</div>
 					</div>
 					<div class="row-end">
@@ -418,15 +417,12 @@
 <Snackbar message={snack} key={snackKey} />
 
 <style>
-	.drive-head .lead { max-width: 46em; }
-	.drive { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-6); align-items: start; }
+	.drive { display: grid; grid-template-columns: minmax(0, 1fr); }
 	.drive-main { min-width: 0; display: grid; gap: var(--space-6); }
-	.drive-main > * { margin: 0; }
-	.drive-side { display: grid; gap: var(--space-4); position: sticky; top: calc(var(--top-bar-height) + var(--space-4)); }
-	@media (max-width: 1099px) {
-		.drive { grid-template-columns: minmax(0, 1fr); }
-		.drive-side { position: static; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
-	}
+	.drive-main > * { margin: 0; min-width: 0; }
+	.band-meter { display: block; width: min(260px, 100%); }
+	.band-meter :global(.meter) { margin: 0; }
+	.band-meter :global(.meter-head) { margin-bottom: 4px; }
 
 	.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 	.toolbar .search-field { flex: 1 1 260px; }
@@ -443,14 +439,16 @@
 	.hint-line { margin: var(--space-3) 0 0; }
 	.folder-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
 	.folder-grid.top { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
-	.folder-card { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: 64px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-low); border: 1px solid var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface); text-decoration: none; transition: background-color var(--md-sys-motion-duration-short2) linear; }
+	.folder-card { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: 64px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-on-surface); text-decoration: none; transition: background-color var(--md-sys-motion-duration-short2) linear; }
 	.folder-card:hover { background: var(--md-sys-color-surface-container); }
+	.folder-card.top:has(.company-tile) { background: var(--app-knowledge-soft); }
+	.folder-card.top:has(.folder-tile) { background: var(--app-drive-soft); }
+	.folder-card.top:hover { background: var(--md-sys-color-surface-container); }
 	.folder-card.top { padding: var(--space-4); gap: var(--space-3); align-items: flex-start; }
 	.fc-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); color: inherit; text-decoration: none; padding: var(--space-1) 0; }
 	.fc-link:hover .fc-name, a.folder-card:hover .fc-name { text-decoration: underline; text-underline-offset: 0.2em; }
 	.fc-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-	.folder-card:not(.top) .fc-icon { background: none; color: var(--md-sys-color-primary); width: 32px; }
-	.fc-icon.general { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+	.folder-card:not(.top) .fc-icon { width: 36px; height: 36px; }
 	.fc-text { display: grid; min-width: 0; }
 	.fc-name { font: var(--md-sys-typescale-title-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.top .fc-name { font: var(--md-sys-typescale-title-large); font-weight: var(--md-sys-typescale-emphasized-weight); white-space: normal; }
@@ -472,7 +470,8 @@
 	.file-row { min-height: 68px; }
 	.file-row .fname { display: block; color: var(--md-sys-color-on-surface); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.file-row .fname:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-	.where { color: var(--md-sys-color-primary); }
+	.where { color: var(--area); text-decoration: none; font-weight: 500; }
+	.where:hover { text-decoration: underline; }
 	.file-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
 	.file-card { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-3); border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-low); border: 1px solid var(--md-sys-color-outline-variant); }
 	.thumb { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface); }
@@ -490,8 +489,10 @@
 	.drop-card strong { font: var(--md-sys-typescale-headline-small); color: var(--md-sys-color-on-surface); }
 	.drop-card span { color: var(--md-sys-color-on-surface-variant); }
 
+	.area-card { background: var(--area-soft); }
+	.upgrade-icon { background: var(--area-container); color: var(--on-area-container); }
 	.upgrade { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-6); padding: var(--space-7); align-items: center; }
-	.upgrade-icon { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: var(--md-sys-shape-corner-large); background: color-mix(in srgb, currentColor 14%, transparent); margin-bottom: var(--space-4); }
+	.upgrade-icon { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: var(--md-sys-shape-corner-large); margin-bottom: var(--space-4); }
 	.upgrade h2 { margin-top: 0; }
 	.upgrade h2, .upgrade p { color: inherit; }
 	.upgrade .button.text { color: inherit; }
@@ -507,6 +508,7 @@
 	@media (max-width: 599px) {
 		.toolbar { gap: var(--space-2); }
 		.tools { width: 100%; justify-content: space-between; }
+		.toolbar .search-field { flex: 1 1 100%; min-width: 0; }
 		.hide-phone { display: none; }
 		.file-row { align-items: center; }
 		.drive-head .actions { width: 100%; }

@@ -15,11 +15,9 @@
 		border-radius: var(--md-sys-shape-corner-medium);
 		background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant);
 	}
-	.k-pdf { background: color-mix(in srgb, #c8102e 14%, var(--md-sys-color-surface)); color: #a40d26; }
+	/* Red is kept for errors, so PDFs use the slate container rather than the usual PDF red. */
+	.k-pdf { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 	.k-image { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
 	.k-sheet { background: var(--md-sys-color-success-container); color: var(--md-sys-color-on-success-container); }
 	.k-doc, .k-text, .k-mail { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-	@media (prefers-color-scheme: dark) {
-		.k-pdf { background: color-mix(in srgb, #ff8a8a 18%, var(--md-sys-color-surface)); color: #ffb3b3; }
-	}
 </style>

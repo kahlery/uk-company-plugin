@@ -19,6 +19,19 @@ and the knowledge browser panes in [`src/lib/kb/`](src/lib/kb). The footer follo
 It deliberately does **not** use the GOV.UK logo, crown, black header or the Transport font, and every page says it is
 not a government service.
 
+
+**Colour and layout.** The colour roles are HCT tonal palettes generated from `#354656` with
+material-color-utilities (the generator is not a dependency; the values are in `app.css`). Each part of the site has
+its own tonal accent, used for its header band, icon tiles, tabs and its navigation indicator: Home slate, Knowledge
+blue (hue 262), Drive teal (190, also the tertiary role), Workspace violet (305), Account copper (48), Admin
+grey-blue. Companies are always blue and Drive folders teal. Status colours: success green, warning amber (deadlines
+in 14 days or less), error UK red `#c8102e` (overdue, errors and destructive buttons only), info slate. Every page
+starts with one header band (`PageHeader.svelte`: title, one-line purpose, at most one filled button); long pages are
+split into tabs that are links (`?tab=`, `Tabs.svelte`), so they work without JavaScript, and row actions sit in
+overflow menus (`RowMenu.svelte`, form posts). All 126 text/background pairs (light and dark) were measured at WCAG AA
+or better. The lowest is 4.98:1 (an area accent on its own container, used for icons and chips); body text on cards
+is about 7:1, accent text on a header band 5.8:1 or more, and white on the UK red button 5.88:1.
+
 ## How it fits together
 
 - **Accounts:** email and password (scrypt), session cookie. Every account starts on Free.

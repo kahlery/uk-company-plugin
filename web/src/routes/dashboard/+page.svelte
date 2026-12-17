@@ -1,37 +1,32 @@
 <script>
 	import Icon from '#lib/Icon.svelte';
-	import Card from '#lib/ui/Card.svelte';
+	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import Deadlines from '#lib/kb/Deadlines.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Meter from '#lib/ui/Meter.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import Command from '#lib/ui/Command.svelte';
 	import AskClaude from '#lib/ui/AskClaude.svelte';
 	import { formatBytes } from '#lib/plans.js';
-	import { dateShort, dateTime, dayParts, daysLeft, plural } from '#lib/format.js';
+	import { plural } from '#lib/format.js';
 	let { data } = $props();
 
 	const INSTALL_URL = 'https://github.com/kahlery/uk-company-plugin#installation';
 	const cloud = $derived(data.plan.cloud);
 	const storageOver = $derived(cloud && data.usage.bytes > data.plan.storageBytes);
-	const lastSync = $derived(data.companies.reduce((n, c) => Math.max(n, c.updated_at), 0));
-	const canInvite = $derived(data.ws.manager && data.seats.canInvite);
 </script>
 
 <svelte:head><title>Home – uk-company cloud knowledge</title></svelte:head>
 
-<header class="page-header">
-	<div>
-		<span class="eyebrow">Signed in as {data.email}</span>
-		<h1 class="l">{data.ws.name}</h1>
-		<div class="chip-row">
-			<Chip tone={cloud ? 'cloud' : 'local'} icon={cloud ? 'cloud' : 'computer'}>{data.plan.name} plan</Chip>
-			<Chip tone="neutral" icon={data.ws.owner ? 'verified_user' : 'groups'}>{data.ws.owner ? 'Owner' : `${data.ws.manager ? 'Admin' : 'Member'} · owned by ${data.ws.owner_email}`}</Chip>
-		</div>
-	</div>
-	<div class="actions">
+<PageHeader title={data.ws.name} icon="home" area="home" lede="Signed in as {data.email}">
+	{#snippet meta()}
+		<Chip tone="info" icon={cloud ? 'cloud' : 'computer'} small>{data.plan.name} plan</Chip>
+		<Chip tone="neutral" icon={data.ws.owner ? 'verified_user' : 'groups'} small>{data.ws.owner ? 'Owner' : `${data.ws.manager ? 'Admin' : 'Member'} · owned by ${data.ws.owner_email}`}</Chip>
+	{/snippet}
+	{#snippet actions()}
 		<a class="button" href="/knowledge"><Icon name="menu_book" />Open knowledge</a>
-	</div>
-</header>
+	{/snippet}
+</PageHeader>
 
 {#if storageOver || data.seats.over}
 	<div class="notification warn" role="note">
@@ -41,106 +36,38 @@
 	</div>
 {/if}
 
-<div class="stat-grid">
-	<Card title="Workspace" icon="groups">
-		<Meter value={data.seats.used} max={data.seats.limit} label="People" text="{data.seats.used} of {data.seats.limit} {data.seats.limit === 1 ? 'seat' : 'seats'}" over={data.seats.over} />
-		<p class="small muted">{data.seats.pending ? `${plural(data.seats.pending, 'invite')} waiting to be accepted.` : data.seats.limit <= 1 ? 'The Free plan is for one person.' : 'Members share this workspace’s knowledge.'}</p>
-		{#snippet actions()}
-			{#if canInvite}<a class="button tonal small" href="/workspace?invite=1"><Icon name="person_add" />Invite people</a>{/if}
-			<a class="button text small" href="/workspace">Manage</a>
-		{/snippet}
-	</Card>
-	<Card title="Cloud storage" icon="storage">
-		{#if cloud}
-			<Meter value={data.usage.bytes} max={data.plan.storageBytes} label="Used" text="{formatBytes(data.usage.bytes)} of {formatBytes(data.plan.storageBytes)}" over={storageOver} />
-			<p class="small muted">{plural(data.usage.companies.length, 'company', 'companies')} of {data.plan.companies}, {plural(data.usage.files, 'file')}.{lastSync ? ` Last change ${dateTime(lastSync)}.` : ''}</p>
+{#if data.companies.length}
+	<section aria-labelledby="next-title">
+		<div class="section-head"><h2 id="next-title">Coming up</h2>{#if data.upcoming.length}<span class="small muted">Next deadlines across your companies</span>{/if}</div>
+		{#if data.upcoming.length}
+			<Deadlines items={data.upcoming} linkCompany />
 		{:else}
-			<p class="big">On your computer</p>
-			<p class="small muted">The Free plan keeps knowledge in <code>~/.ukco</code> and never uploads it. You can still read it here.</p>
+			<p class="muted">No upcoming deadlines in the calendar files. Ask Claude to “export my deadlines to a calendar file”, then sync.</p>
 		{/if}
-		{#snippet actions()}
-			{#if cloud}
-				<a class="button text small" href="/knowledge">Browse</a>
-			{:else}
-				<a class="button tonal small" href="/local"><Icon name="computer" />Open local knowledge</a>
-				{#if data.ws.owner}<a class="button text small" href="/pricing">Choose a plan</a>{/if}
-			{/if}
-		{/snippet}
-	</Card>
-	<Card title="UK Company Drive" icon="hard_drive">
-		{#if data.drive.included}
-			<Meter value={data.drive.used} max={data.drive.limit} label="Drive" text="{formatBytes(data.drive.used)} of {formatBytes(data.drive.limit)}" over={data.drive.over} />
-			<p class="small muted">{data.recentDocs.length ? `${plural(data.drive.files, 'document')}. Latest: ${data.recentDocs[0].name}.` : 'Letters, receipts and statements, kept for the whole workspace.'}</p>
-		{:else if data.drive.files}
-			<p class="big">{formatBytes(data.drive.used)}</p>
-			<p class="small muted">The {data.plan.name} plan has no Drive. Documents stay readable; uploads are off.</p>
-		{:else}
-			<p class="big">Not on Free</p>
-			<p class="small muted">Starter and Pro keep the company’s letters, receipts and statements in one place for everyone in the workspace.</p>
-		{/if}
-		{#snippet actions()}
-			{#if data.drive.included || data.drive.files}
-				<a class="button tonal small" href="/drive"><Icon name="hard_drive" />Open the Drive</a>
-			{:else if data.ws.owner}
-				<a class="button text small" href="/pricing">Compare plans</a>
-			{:else}
-				<a class="button text small" href="/drive">Learn more</a>
-			{/if}
-		{/snippet}
-	</Card>
-	<Card title="Connected plugins" icon="devices">
-		{#if data.tokens.length}
-			<p class="big">{data.tokens.length}</p>
-			<p class="small muted">Last used: {data.tokens[0].name}, {data.tokens[0].last_used_at ? dateShort(data.tokens[0].last_used_at) : 'not yet'}.</p>
-		{:else}
-			<p class="big">None yet</p>
-			<p class="small muted">Run <code>/uk-company:setup</code> in Claude Code and approve the sign-in it opens.</p>
-		{/if}
-		{#snippet actions()}
-			<a class="button text small" href="/account#plugins">{data.tokens.length ? 'Manage' : 'How to connect'}</a>
-		{/snippet}
-	</Card>
-</div>
+	</section>
+{/if}
 
-<section class="section" aria-labelledby="companies-title">
+<section class="section" aria-labelledby="companies-title" data-area="knowledge">
 	<div class="section-head">
 		<h2 id="companies-title">Companies</h2>
 		{#if data.companies.length}<a href="/knowledge">All knowledge</a>{/if}
 	</div>
 	{#if data.companies.length}
-		<div class="card-grid two">
+		<ul class="company-list">
 			{#each data.companies as c (c.company)}
-				<a class="card company-card" href="/knowledge/{c.company}">
-					<div class="head">
+				<li>
+					<a class="company-row" href="/knowledge/{c.company}">
 						<span class="row-icon"><Icon name="apartment" /></span>
-						<div style="min-width: 0">
-							<div class="name">{c.name}</div>
-							<div class="num">{c.number ? `Company number ${c.number}` : c.company}</div>
-						</div>
-					</div>
-					{#if c.next}
-						{@const p = dayParts(c.next.date)}
-						<div class="next">
-							<span class="date-badge" aria-hidden="true"><b>{p.d}</b><span>{p.m}</span></span>
-							<div>
-								<div class="when">Next deadline · {daysLeft(c.next.days_left)}</div>
-								<div class="what">{c.next.title}</div>
-							</div>
-						</div>
-					{:else}
-						<div class="next">
-							<span class="date-badge" aria-hidden="true"><Icon name="event" /></span>
-							<div class="what muted">{c.hasCalendar ? 'No upcoming deadline in the calendar file.' : 'No calendar file yet. Ask Claude to “export my deadlines to a calendar file”, then sync.'}</div>
-						</div>
-					{/if}
-					<div class="foot">
-						<span>{plural(c.files, 'file')} · {formatBytes(c.bytes)}</span>
-						<span>Synced {dateTime(c.updated_at)}</span>
-						{#if c.openActions}<span>{plural(c.openActions, 'open action')}</span>{/if}
-					</div>
-				</a>
+						<span class="row-main">
+							<span class="row-title">{c.name}</span>
+							<span class="row-sub">{c.number ? `Company ${c.number} · ` : ''}{plural(c.files, 'file')}</span>
+						</span>
+						{#if c.openActions}<Chip tone="warning" small icon="check_circle">{plural(c.openActions, 'open action')}</Chip>{/if}
+						<Icon name="chevron_right" />
+					</a>
+				</li>
 			{/each}
-		</div>
+		</ul>
 	{:else if cloud}
 		<EmptyState icon="cloud_upload" title="Push your company knowledge">
 			<p>Nothing is in this workspace yet. In Claude Code, ask Claude to sync, or run the command.</p>
@@ -162,14 +89,40 @@
 	{/if}
 </section>
 
-<section class="section" aria-labelledby="quick-title">
-	<div class="section-head"><h2 id="quick-title">Quick actions</h2></div>
-	<div class="quick">
-		<a href="/knowledge"><Icon name="search" />Search knowledge</a>
-		<a href="/local"><Icon name="computer" />Open knowledge on this computer</a>
-		{#if canInvite}<a href="/workspace?invite=1"><Icon name="person_add" />Invite someone</a>{/if}
-		{#if data.ws.owner}<a href={cloud ? '/account#plan' : '/pricing'}><Icon name={cloud ? 'payments' : 'sell'} />{cloud ? 'Plan and billing' : 'Choose a plan'}</a>{/if}
-		<a href={INSTALL_URL}><Icon name="download" />Install the plugin</a>
+<section class="section" aria-labelledby="summary-title">
+	<div class="section-head"><h2 id="summary-title">Workspace at a glance</h2></div>
+	<div class="summary-tiles">
+		<a class="summary-tile" href="/workspace" data-area="workspace">
+			<span class="row-icon"><Icon name="groups" /></span>
+			<span class="label">People</span>
+			<span class="value">{data.seats.used} of {data.seats.limit} {data.seats.limit === 1 ? 'seat' : 'seats'}</span>
+			<Meter value={data.seats.used} max={data.seats.limit} label="People" text="{data.seats.used} of {data.seats.limit} seats" over={data.seats.over} />
+		</a>
+		<a class="summary-tile" href={cloud ? '/knowledge' : '/local'} data-area="knowledge">
+			<span class="row-icon"><Icon name="storage" /></span>
+			<span class="label">Cloud knowledge</span>
+			{#if cloud}
+				<span class="value">{formatBytes(data.usage.bytes)} of {formatBytes(data.plan.storageBytes)}</span>
+				<Meter value={data.usage.bytes} max={data.plan.storageBytes} label="Cloud storage" text="{formatBytes(data.usage.bytes)} of {formatBytes(data.plan.storageBytes)}" over={storageOver} />
+			{:else}
+				<span class="value">On your computer</span>
+			{/if}
+		</a>
+		<a class="summary-tile" href={data.drive.included || data.drive.files || !data.ws.owner ? '/drive' : '/pricing'} data-area="drive">
+			<span class="row-icon"><Icon name="hard_drive" /></span>
+			<span class="label">UK Company Drive</span>
+			{#if data.drive.included}
+				<span class="value">{formatBytes(data.drive.used)} of {formatBytes(data.drive.limit)}</span>
+				<Meter value={data.drive.used} max={data.drive.limit} label="Drive" text="{formatBytes(data.drive.used)} of {formatBytes(data.drive.limit)}" over={data.drive.over} />
+			{:else}
+				<span class="value">{data.drive.files ? `${formatBytes(data.drive.used)}, uploads off` : 'With Starter and Pro'}</span>
+			{/if}
+		</a>
+		<a class="summary-tile" href="/account?tab=plugins" data-area="account">
+			<span class="row-icon"><Icon name="devices" /></span>
+			<span class="label">Connected plugins</span>
+			<span class="value">{data.tokens.length ? `${data.tokens.length} connected` : 'None yet'}</span>
+		</a>
 	</div>
 </section>
 
