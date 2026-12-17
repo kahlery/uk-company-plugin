@@ -15,23 +15,33 @@
 	// The footer shows only on the landing page; elsewhere the lion logo opens the same details in a dialog.
 	const landing = $derived(page.url.pathname === '/');
 	let infoOpen = $state(false);
+	// The colour of the part of the site this page belongs to (see "area accents" in app.css).
+	const area = $derived.by(() => {
+		const p = page.url.pathname;
+		if (/^\/(knowledge|local)(\/|$)/.test(p)) return 'knowledge';
+		if (/^\/drive(\/|$)/.test(p)) return 'drive';
+		if (/^\/(workspace|invite)(\/|$)/.test(p)) return 'workspace';
+		if (/^\/(account|billing|device)(\/|$)/.test(p) || (p === '/pricing' && data.user)) return 'account';
+		if (/^\/admin(\/|$)/.test(p)) return 'admin';
+		return 'home';
+	});
 
 	const nav = $derived(
 		data.user
 			? [
-					{ href: '/dashboard', label: 'Home', icon: 'home' },
-					{ href: '/knowledge', label: 'Knowledge', icon: 'menu_book' },
-					...(!data.workspace?.cloud ? [{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer', railOnly: true }] : []),
-					{ href: '/drive', label: 'Drive', icon: 'hard_drive' },
-					{ href: '/workspace', label: 'Workspace', icon: 'groups', also: ['/invite'] },
-					{ href: '/account', label: 'Account', icon: 'account_circle', also: ['/pricing', '/billing', '/device'] },
-					...(data.user.admin ? [{ href: '/admin', label: 'Admin', icon: 'verified_user', railOnly: true }] : [])
+					{ href: '/dashboard', label: 'Home', icon: 'home', area: 'home' },
+					{ href: '/knowledge', label: 'Knowledge', icon: 'menu_book', area: 'knowledge', group: true },
+					...(!data.workspace?.cloud ? [{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer', area: 'knowledge', railOnly: true }] : []),
+					{ href: '/drive', label: 'Drive', icon: 'hard_drive', area: 'drive' },
+					{ href: '/workspace', label: 'Workspace', icon: 'groups', area: 'workspace', also: ['/invite'], group: true },
+					{ href: '/account', label: 'Account', icon: 'account_circle', area: 'account', also: ['/pricing', '/billing', '/device'] },
+					...(data.user.admin ? [{ href: '/admin', label: 'Admin', icon: 'verified_user', area: 'admin', railOnly: true }] : [])
 				]
 			: [
-					{ href: '/', label: 'Home', icon: 'home' },
-					{ href: '/pricing', label: 'Plans', icon: 'sell' },
-					{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer' },
-					{ href: '/sign-in', label: 'Sign in', icon: 'login', also: ['/create-account'], phoneOnly: true }
+					{ href: '/', label: 'Home', icon: 'home', area: 'home' },
+					{ href: '/pricing', label: 'Plans', icon: 'sell', area: 'account' },
+					{ href: '/local', label: 'This computer', short: 'Computer', icon: 'computer', area: 'knowledge' },
+					{ href: '/sign-in', label: 'Sign in', icon: 'login', area: 'home', also: ['/create-account'], phoneOnly: true }
 				]
 	);
 </script>
@@ -42,8 +52,8 @@
 	<ul class="rail-items">
 		{#each nav as item (item.href)}
 			{@const on = current(item.href, item.also)}
-			<li class:phone-only={item.phoneOnly} class:rail-only={item.railOnly}>
-				<a href={item.href} class="rail-item" aria-current={on}><span class="rail-indicator"><Icon name={item.icon} filled={!!on} /></span><span class="rail-label">{#if item.short}<span class="label-long">{item.label}</span><span class="label-short" aria-hidden="true">{item.short}</span>{:else}{item.label}{/if}</span></a>
+			<li class:phone-only={item.phoneOnly} class:rail-only={item.railOnly} class:group-start={item.group}>
+				<a href={item.href} class="rail-item" data-area={item.area} aria-current={on}><span class="rail-indicator"><Icon name={item.icon} filled={!!on} /></span><span class="rail-label">{#if item.short}<span class="label-long">{item.label}</span><span class="label-short" aria-hidden="true">{item.short}</span>{:else}{item.label}{/if}</span></a>
 			</li>
 		{/each}
 	</ul>
@@ -53,7 +63,7 @@
 				<form method="POST" action="/sign-out"><button class="rail-item"><span class="rail-indicator"><Icon name="logout" /></span><span class="rail-label">Sign out</span></button></form>
 			</li>
 		{:else}
-			<li><a href="/sign-in" class="rail-item" aria-current={current('/sign-in', ['/create-account'])}><span class="rail-indicator"><Icon name="login" filled={!!current('/sign-in', ['/create-account'])} /></span><span class="rail-label">Sign in</span></a></li>
+			<li><a href="/sign-in" class="rail-item" data-area="home" aria-current={current('/sign-in', ['/create-account'])}><span class="rail-indicator"><Icon name="login" filled={!!current('/sign-in', ['/create-account'])} /></span><span class="rail-label">Sign in</span></a></li>
 		{/if}
 	</ul>
 </nav>
@@ -69,7 +79,7 @@
 			<WorkspaceMenu current={data.workspace} workspaces={data.workspaces} back={page.url.pathname} />
 		{/if}
 	</header>
-	<main id="main-content" class:wide>
+	<main id="main-content" class:wide data-area={area}>
 		{@render children()}
 	</main>
 	{#if landing}

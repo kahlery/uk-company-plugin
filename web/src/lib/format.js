@@ -33,3 +33,8 @@ export function ardText(mmdd) {
 	if (!m) return mmdd ?? '–';
 	return new Date(Date.UTC(2001, Number(m[1]) - 1, Number(m[2]), 12)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 }
+
+/** How urgent a deadline is: overdue (red), soon (amber, 14 days or less) or later (slate). @param {number} n days left */
+export const urgency = (n) => (n < 0 ? 'overdue' : n <= 14 ? 'soon' : 'later');
+/** Chip tone for a deadline. @param {number} n days left */
+export const urgencyTone = (n) => (n < 0 ? 'error' : n <= 14 ? 'warning' : 'info');

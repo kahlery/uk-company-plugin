@@ -21,10 +21,9 @@
 
 <svelte:head><title>Plans – uk-company cloud knowledge</title></svelte:head>
 
-<header class="page-header" style="display: block; text-align: center">
-	<span class="eyebrow">Plans</span>
-	<h1 class="l">Choose a plan</h1>
-	<p class="lead" style="margin: 12px auto 0">Free keeps your knowledge on your computer. A cloud plan shares it with every computer, Claude session and person in your workspace.</p>
+<header class="pricing-head">
+	<h1>Choose a plan</h1>
+	<p class="lead">Free keeps your knowledge on your computer. A cloud plan shares it with every computer, Claude session and person in your workspace.</p>
 </header>
 
 {#if switchForm}
@@ -45,27 +44,27 @@
 {#if data.admin}
 	<div class="notification" role="note">
 		<h2 class="title" style="margin: 0 0 8px; font: var(--md-sys-typescale-title-medium)">You are an administrator</h2>
-		<p>You are an administrator: set your plan on the <a href="/account#plan">Account page</a>. Plans are not bought through checkout for administrator accounts.</p>
+		<p>You are an administrator: set your plan on the <a href="/account?tab=admin">Account page</a>. Plans are not bought through checkout for administrator accounts.</p>
 	</div>
 {/if}
 
 <div class="plans">
 	{#each data.plans as plan (plan.id)}
 		{@const mine = data.current === plan.id}
-		<section class="plan" class:current={mine} class:featured={plan.id === 'starter' && !mine} aria-labelledby="plan-{plan.id}">
-			{#if mine}<span class="chip small success badge"><Icon name="check" size={16} />Your plan</span>{/if}
+		<section class="plan tier-{plan.id}" class:current={mine} class:featured={plan.id === 'pro'} aria-labelledby="plan-{plan.id}">
+			{#if mine}<span class="chip small success badge"><Icon name="check" size={16} />Your plan</span>{:else if plan.id === 'pro'}<span class="chip small badge best">Most included</span>{/if}
 			<h2 id="plan-{plan.id}">{plan.name}</h2>
 			<p class="price">{plan.price} {#if plan.period}<span>{plan.period}</span>{/if}</p>
 			<p class="plan-summary">{plan.summary}</p>
-			<p class="seats"><Icon name="groups" size={20} />{seatsLabel(plan)}</p>
-			<p class="seats"><Icon name="hard_drive" size={20} />{plan.driveBytes ? `${formatBytes(plan.driveBytes)} UK Company Drive` : 'No Drive: documents stay with you'}</p>
-			<ul>
-				{#each plan.features as f}<li>{f}</li>{/each}
+			<ul class="plan-facts">
+				<li><Icon name="groups" size={20} />{seatsLabel(plan)}</li>
+				<li><Icon name="apartment" size={20} />{plan.cloud ? (plan.companies === 1 ? '1 company in the cloud' : `Up to ${plan.companies} companies`) : 'Knowledge stays on your computer'}</li>
+				<li><Icon name="hard_drive" size={20} />{plan.driveBytes ? `${formatBytes(plan.driveBytes)} UK Company Drive` : 'No Drive'}</li>
 			</ul>
 			{#if mine}
 				<p class="current-note"><Icon name="check_circle" size={20} />You are on this plan</p>
 			{:else if data.admin}
-				<a class="button tonal" href="/account#plan"><Icon name="settings" />Set on the Account page</a>
+				<a class="button tonal" href="/account?tab=admin"><Icon name="settings" />Set on the Account page</a>
 			{:else if plan.id === 'free'}
 				{#if !data.current}<a class="button tonal" href="/create-account">Create a free account</a>{:else}<p class="current-note muted">Cancel a paid plan on the Account page</p>{/if}
 			{:else}
@@ -85,15 +84,15 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrollable region must be reachable by keyboard) -->
 	<div class="compare-wrap" tabindex="0" role="region" aria-labelledby="compare-title">
 		<table class="compare">
-			<thead><tr><th scope="col">Feature</th>{#each data.plans as p}<th scope="col">{p.name}</th>{/each}</tr></thead>
+			<thead><tr><th scope="col">Feature</th>{#each data.plans as p}<th scope="col" class="col-{p.id}">{p.name}</th>{/each}</tr></thead>
 			<tbody>
 				{#each rows as r}
 					<tr>
 						<th scope="row">{r.label}</th>
-						{#each r.values as v}
-							{#if v === true}<td class="yes"><Icon name="check" /><span class="visually-hidden">Included</span></td>
-							{:else if v === false}<td class="no"><span aria-hidden="true">–</span><span class="visually-hidden">Not included</span></td>
-							{:else}<td>{v}</td>{/if}
+						{#each r.values as v, i}
+							{#if v === true}<td class="yes col-{data.plans[i].id}"><Icon name="check" /><span class="visually-hidden">Included</span></td>
+							{:else if v === false}<td class="no col-{data.plans[i].id}"><span aria-hidden="true">–</span><span class="visually-hidden">Not included</span></td>
+							{:else}<td class="col-{data.plans[i].id}">{v}</td>{/if}
 						{/each}
 					</tr>
 				{/each}
@@ -127,3 +126,10 @@
 		</details>
 	</div>
 </section>
+
+<style>
+	.pricing-head { margin: var(--space-2) 0 var(--space-6); padding: var(--space-6) var(--space-5); text-align: center; border-radius: var(--md-sys-shape-corner-extra-large-increased); background: var(--area-soft); }
+	.pricing-head h1 { margin: 0 0 var(--space-3); font: var(--md-sys-typescale-display-small); font-weight: var(--md-sys-typescale-emphasized-weight); }
+	.pricing-head .lead { margin: 0 auto; max-width: 52ch; font: var(--md-sys-typescale-body-large); color: var(--md-sys-color-on-surface-variant); }
+	@media (max-width: 599px) { .pricing-head { padding: var(--space-5) var(--space-4); } .pricing-head h1 { font: var(--md-sys-typescale-headline-medium); } }
+</style>

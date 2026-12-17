@@ -128,7 +128,7 @@ INV1=$(link_of)
 [ -n "$INV1" ] && ok "the new invite link is shown once" || fail "invite link shown on creation"
 [ "$(sql "SELECT COUNT(*) FROM workspace_invites WHERE token_hash = ?" "$(printf %s "$INV1" | shasum -a 256 | cut -d' ' -f1)")" = 1 ] \
   && ! sql "SELECT * FROM workspace_invites" | grep -q -- "$INV1" && ok "invite stored as a SHA-256 hash only" || fail "invite hashed"
-get e2e /workspace >/dev/null
+get e2e '/workspace?tab=invites' >/dev/null
 grep -q 'for bob' "$T/out.html" && ! grep -q -- "$INV1" "$T/out.html" && ok "pending invite listed by its note, without the link" || fail "pending invite listed"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/invite/$INV1")" = 200 ] && ok "invite page opens signed out" || fail "invite page signed out"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: $B" -H "Accept: text/html" -d "" "$B/invite/$INV1")" = 303 ] && ok "accepting signed out goes to sign-in" || fail "accept signed out"
@@ -255,7 +255,7 @@ DATABASE_PATH=$T/db.sqlite STRIPE_PRICE_STARTER=price_starter node tests/stripe-
 DATABASE_PATH=$T/db.sqlite node tests/stripe-subscription.mjs cus_eve canceled 2>/dev/null
 [ "$(sql "SELECT plan, plan_override, subscription_status FROM users WHERE id = ?" "$EVEID")" = "free|pro|canceled" ] && [ "$(me_plan)" = "pro pro" ] \
   && ok "override: Stripe subscription events do not clear it" || fail "override vs stripe"
-[ "$(post dave /account?/adminPlan plan=starter)" = 200 ] && get dave /account >/dev/null && grep -q "Set by you as administrator" "$T/out.html" && grep -q "Plan (administrator)" "$T/out.html" \
+[ "$(post dave /account?/adminPlan plan=starter)" = 200 ] && get dave /account >/dev/null && grep -q "Set by you as administrator" "$T/out.html" && get dave '/account?tab=admin' >/dev/null && grep -q "Plan (administrator)" "$T/out.html" \
   && ok "admin: sets own plan on the account page" || fail "admin own plan"
 [ "$(post dave /admin?/plan "user=$EVEID&plan=")" = 200 ] && [ -z "$(sql "SELECT plan_override FROM users WHERE id = ?" "$EVEID")" ] && [ "$(me_plan)" = "free free" ] \
   && ok "admin: clears an override (back to the paid plan)" || fail "admin clear"

@@ -26,9 +26,12 @@ export function load({ locals }) {
 			updated_at: c.updated_at,
 			next: i.deadlines?.[0] ?? null,
 			hasCalendar: Boolean(i.deadlinesFile),
-			openActions: i.openActions.length
+			openActions: i.openActions.length,
+			upcoming: (i.deadlines ?? []).slice(0, 4).map((d) => ({ ...d, company: c.company, companyName: i.name }))
 		};
 	});
+	// What needs attention first: the next deadlines across all companies, soonest first.
+	const upcoming = companies.flatMap((c) => c.upcoming).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
 	return {
 		email: user.email,
 		ws: { id: ws.id, name: label(ws), owner: ws.role === 'owner', manager: ws.role === 'owner' || ws.role === 'admin', owner_email: ws.owner_email, personal: ws.personal },
@@ -37,7 +40,8 @@ export function load({ locals }) {
 		usage: usage(ws.id),
 		drive: driveStatus(ws),
 		recentDocs: recentFiles(ws.id, 3).map((f) => ({ id: f.id, name: f.name, kind: f.kind, updated_at: f.updated_at })),
-		companies,
+		companies: companies.map(({ upcoming: _, ...c }) => c),
+		upcoming,
 		tokens
 	};
 }

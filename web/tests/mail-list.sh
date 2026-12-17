@@ -68,7 +68,7 @@ for u in adam mia max; do
   [ "$(post $u "/invite/$(link_of)" '')" = 303 ] || fail "$u joins"
 done
 ! on_list adam && ! on_list mia && ! on_list max && ok "new members are not added to the mail list automatically" || fail "members added automatically"
-get olga /workspace >/dev/null; grep -q "New members are not added automatically" "$T/out.html" && ok "the owner sees the hint" || fail "hint"
+get olga '/workspace?tab=mail' >/dev/null; grep -q "New members are not added automatically" "$T/out.html" && ok "the owner sees the hint" || fail "hint"
 
 # ---- roles: only the owner promotes and demotes
 [ "$(post mia /workspace?/role "id=$(uid max)&role=admin")" = 403 ] && ok "a member cannot change roles" || fail "member role"
@@ -114,7 +114,7 @@ ADAM=$(token_of a1)
 [ "$(mail zed zed 0)" = 200 ] && [ -z "$(sql "SELECT 1 FROM workspace_mail_list WHERE workspace_id = ? AND user_id = ?" "$WS" "$(uid zed)")" ] && [ -z "$(sql "SELECT 1 FROM workspace_mail_list WHERE workspace_id = ?" "$ZEDWS")" ] \
   && ok "changes stay in the actor's own workspace (cross-workspace)" || fail "cross-workspace"
 mail zed zed 1 >/dev/null
-get mia /workspace >/dev/null; grep -q "You can take yourself off the list" "$T/out.html" && [ "$(grep -o 'role="switch"[^>]*disabled' "$T/out.html" | wc -l | tr -d ' ')" = 3 ] && ok "a member sees the others' switches disabled" || fail "member view"
+get mia '/workspace?tab=mail' >/dev/null; grep -q "You can take yourself off the list" "$T/out.html" && [ "$(grep -o 'role="switch"[^>]*disabled' "$T/out.html" | wc -l | tr -d ' ')" = 3 ] && ok "a member sees the others' switches disabled" || fail "member view"
 
 # ---- API and plugin
 login m1 mia
@@ -152,7 +152,7 @@ curl -s -H "Authorization: Bearer $MIA" -H "X-Ukco-Workspace: $WS" -o /dev/null 
 # ---- site administrators do not check out on /pricing
 sql "UPDATE users SET is_admin = 1 WHERE email = 'zed@example.com'" >/dev/null
 get zed /pricing >/dev/null
-grep -q 'You are an administrator: set your plan on the <a href="/account#plan">Account page</a>' "$T/out.html" && ! grep -q 'action="?/checkout"' "$T/out.html" && ok "pricing: an administrator sees the note, no checkout buttons" || fail "admin pricing page"
+grep -q 'You are an administrator: set your plan on the <a href="/account?tab=admin">Account page</a>' "$T/out.html" && ! grep -q 'action="?/checkout"' "$T/out.html" && ok "pricing: an administrator sees the note, no checkout buttons" || fail "admin pricing page"
 [ "$(post zed /pricing?/checkout plan=pro)" = 400 ] && grep -q "You are an administrator: set your plan on the Account page." "$T/out.html" && ok "pricing: checkout refused for an administrator (400)" || fail "admin checkout"
 get olga /pricing >/dev/null; grep -q 'action="?/checkout"' "$T/out.html" && ! grep -q "You are an administrator" "$T/out.html" && ok "pricing: others still see the checkout buttons" || fail "pricing non-admin"
 echo "all passed"

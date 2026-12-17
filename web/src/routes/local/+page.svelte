@@ -246,7 +246,7 @@
 		<section class="section" aria-labelledby="deadlines-title" style="margin-top: 32px">
 			<div class="section-head"><h2 id="deadlines-title">Upcoming deadlines</h2><span class="small muted">Worked out on this computer today</span></div>
 			{#if company.deadlines.length}
-				<div class="card flush"><Deadlines items={company.deadlines} /></div>
+				<Deadlines items={company.deadlines} />
 			{:else}
 				<EmptyState icon="event" title="No deadlines to show" level={3} compact>
 					<p>{company.deadlines_problem ? `The ${company.deadlines_problem}.` : 'No open deadlines in the next six months.'}</p>

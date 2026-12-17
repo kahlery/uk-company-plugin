@@ -5,20 +5,35 @@
 
 	const INSTALL_URL = 'https://github.com/kahlery/uk-company-plugin#installation';
 
-	// One card per plugin skill. Keep each line to what the skill in skills/<name>/SKILL.md actually does.
-	const features = [
-		{ icon: 'calendar_month', title: 'Deadlines and calendar', skill: 'deadlines', text: 'Works out Companies House, Corporation Tax, VAT, PAYE and Self Assessment dates from your company’s dates. Adds them to Apple, Google or Outlook Calendar, and can email you 30, 14, 7, 3 and 1 day before each one.' },
-		{ icon: 'receipt_long', title: 'Bookkeeping', skill: 'bookkeeping', text: 'Imports bank statement CSVs, sorts transactions into categories with VAT, tracks the director’s loan account and shows profit and loss.' },
-		{ icon: 'description', title: 'Annual accounts', skill: 'accounts', text: 'Prepares micro-entity (FRS 105) or small company (FRS 102 Section 1A) accounts from your ledger, with the year-end adjustments.' },
-		{ icon: 'account_balance', title: 'Corporation Tax', skill: 'corporation-tax', text: 'Works out the tax at 19% or 25% with marginal relief, and builds the computation for the CT600: capital allowances, losses and s455.' },
-		{ icon: 'percent', title: 'VAT', skill: 'vat', text: 'Watches the registration threshold, helps you choose a scheme and prepares the 9-box return from your ledger for Making Tax Digital software.' },
-		{ icon: 'groups', title: 'Payroll', skill: 'payroll', text: 'PAYE registration, director salary, RTI submissions (FPS and EPS), Employment Allowance, workplace pensions, P60 and P11D.' },
-		{ icon: 'savings', title: 'Dividends', skill: 'dividends', text: 'Checks the company has enough distributable reserves, then writes the board minutes and a dividend voucher for each shareholder.' },
-		{ icon: 'payments', title: 'Salary, dividends and director tax', skill: 'director-tax', text: 'Finds the best split between salary and dividends from official rates, and works out dividend tax and Self Assessment figures.' },
-		{ icon: 'apartment', title: 'Companies House', skill: 'companies-house', text: 'Confirmation statement, identity verification, changes of directors, address or people with significant control, and statutory registers.' },
-		{ icon: 'mail', title: 'Mail-watch', skill: 'mail-watch', text: 'Reads letters from HMRC and Companies House in your Gmail, read-only, every hour. Keeps the facts and open actions, and flags suspected phishing.' },
-		{ icon: 'update', title: 'Weekly update', skill: 'weekly-update', text: 'Checks GOV.UK, HMRC and Companies House every week. Updates rates and rules from official sources only, and emails you what changed for your company.' },
-		{ icon: 'support_agent', title: 'Advisor', skill: 'advisor', text: 'Answers general questions about running a UK limited company, runs a compliance health check and points you to the right step.' }
+	// The plugin's skills in three groups. Keep each line to what the skill in skills/<name>/SKILL.md actually does.
+	const groups = [
+		{
+			id: 'deadlines', area: 'knowledge', icon: 'event', title: 'Stay on top of deadlines', intro: 'Every date worked out, reminded and kept up to date.',
+			items: [
+				{ icon: 'calendar_month', title: 'Deadlines and calendar', skill: 'deadlines', text: 'Companies House, Corporation Tax, VAT, PAYE and Self Assessment dates, in your calendar, with email reminders.' },
+				{ icon: 'apartment', title: 'Companies House', skill: 'companies-house', text: 'Confirmation statement, identity verification, officer and address changes, statutory registers.' },
+				{ icon: 'mail', title: 'Mail-watch', skill: 'mail-watch', text: 'Reads HMRC and Companies House letters in Gmail, read-only, and flags suspected phishing.' },
+				{ icon: 'update', title: 'Weekly update', skill: 'weekly-update', text: 'Checks GOV.UK every week and emails you what changed for your company.' }
+			]
+		},
+		{
+			id: 'books', area: 'drive', icon: 'receipt_long', title: 'Books, accounts and tax', intro: 'From bank statement to the figures for your returns.',
+			items: [
+				{ icon: 'receipt_long', title: 'Bookkeeping', skill: 'bookkeeping', text: 'Imports bank CSVs, categorises with VAT, tracks the director’s loan, shows profit and loss.' },
+				{ icon: 'description', title: 'Annual accounts', skill: 'accounts', text: 'Micro-entity (FRS 105) or small company (FRS 102 1A) accounts from your ledger.' },
+				{ icon: 'account_balance', title: 'Corporation Tax', skill: 'corporation-tax', text: 'The tax with marginal relief, and the CT600 computation: allowances, losses, s455.' },
+				{ icon: 'percent', title: 'VAT', skill: 'vat', text: 'Threshold watch, scheme choice and the 9-box return for Making Tax Digital software.' }
+			]
+		},
+		{
+			id: 'pay', area: 'workspace', icon: 'payments', title: 'Pay yourself and your team', intro: 'Salary, dividends and payroll, with the rules checked.',
+			items: [
+				{ icon: 'groups', title: 'Payroll', skill: 'payroll', text: 'PAYE, director salary, RTI (FPS and EPS), Employment Allowance, pensions, P60 and P11D.' },
+				{ icon: 'savings', title: 'Dividends', skill: 'dividends', text: 'Checks distributable reserves, then writes the board minutes and vouchers.' },
+				{ icon: 'payments', title: 'Salary, dividends and director tax', skill: 'director-tax', text: 'The best salary and dividend split, dividend tax and Self Assessment figures.' },
+				{ icon: 'support_agent', title: 'Advisor', skill: 'advisor', text: 'General questions, a compliance health check, and the right next step.' }
+			]
+		}
 	];
 </script>
 
@@ -31,10 +46,7 @@
 	<div class="hero-text">
 		<p class="eyebrow reveal">Claude Code plugin for UK limited companies</p>
 		<h1 id="hero-title" class="reveal d1">A virtual accountant for your limited company, inside Claude Code</h1>
-		<p class="lead reveal d2">
-			The uk-company plugin tracks every filing and payment deadline, does the tax maths from official rates and prepares
-			your bookkeeping, accounts and returns. You stay in charge of what gets filed.
-		</p>
+		<p class="lead reveal d2">Every filing and payment deadline tracked, the tax maths done from official rates, and your books, accounts and returns prepared. You stay in charge of what gets filed.</p>
 		<div class="button-group reveal d3">
 			{#if data.user}
 				<a class="button start" href="/dashboard">Go to your dashboard <Icon name="arrow_forward" /></a>
@@ -71,55 +83,51 @@
 
 <section class="lp-section" aria-labelledby="features-title">
 	<h2 id="features-title">What it does</h2>
-	<p class="section-intro">Each part is a skill in the plugin. Ask Claude in plain English, or run the slash command.</p>
-	<ul class="feature-grid">
-		{#each features as f}
-			<li class="feature">
-				<span class="feature-icon"><Icon name={f.icon} /></span>
-				<h3>{f.title}</h3>
-				<p>{f.text}</p>
-				<code>/uk-company:{f.skill}</code>
-			</li>
+	<p class="section-intro">Twelve skills. Ask Claude in plain English, or run the slash command.</p>
+	<div class="skill-groups">
+		{#each groups as g (g.id)}
+			<section class="skill-group" data-area={g.area} aria-labelledby="group-{g.id}">
+				<div class="skill-group-head">
+					<span class="band-icon" aria-hidden="true"><Icon name={g.icon} filled /></span>
+					<div><h3 id="group-{g.id}">{g.title}</h3><p>{g.intro}</p></div>
+				</div>
+				<ul class="skills">
+					{#each g.items as f (f.skill)}
+						<li>
+							<span class="row-icon"><Icon name={f.icon} /></span>
+							<div>
+								<h4>{f.title}</h4>
+								<p>{f.text}</p>
+								<code>/uk-company:{f.skill}</code>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			</section>
 		{/each}
-	</ul>
+	</div>
 </section>
 
 <section class="lp-section" aria-labelledby="how-title">
 	<h2 id="how-title">How it works</h2>
-	<ol class="steps">
-		<li>
-			<h3>Install the plugin</h3>
-			<p>In Claude Code, add the marketplace and install <code>uk-company</code>. It needs Python 3.9 or later and nothing else. <a href={INSTALL_URL}>Installation steps</a>.</p>
-		</li>
-		<li>
-			<h3>Run setup and sign in</h3>
-			<p>Run <code>/uk-company:setup</code> and give your company number. Setup builds the company profile and its deadlines. It opens this website so you can sign in, or you can skip that and stay local.</p>
-		</li>
-		<li>
-			<h3>It keeps track for you</h3>
-			<p>Each time Claude Code starts, it shows what is overdue or due in the next 30 days. Optional jobs send reminder emails, keep rates and rules up to date and read official letters.</p>
-		</li>
-		<li>
-			<h3>Share knowledge across sessions</h3>
-			<p>On a cloud plan, your company knowledge syncs between your computers and Claude cloud sessions, and you can read it on this website.</p>
-		</li>
+	<ol class="how">
+		<li><h3>Install</h3><p>Add the marketplace in Claude Code and install <code>uk-company</code>. <a href={INSTALL_URL}>Steps</a></p></li>
+		<li><h3>Run setup</h3><p><code>/uk-company:setup</code> with your company number builds the profile and deadlines.</p></li>
+		<li><h3>It keeps track</h3><p>Each session starts with what is overdue or due in the next 30 days.</p></li>
+		<li><h3>Share it</h3><p>On a cloud plan, every computer and Claude session uses the same knowledge.</p></li>
 	</ol>
 </section>
 
 <section class="lp-section" aria-labelledby="cloud-title">
 	<h2 id="cloud-title">Cloud knowledge</h2>
-	<p class="section-intro">
-		The plugin remembers your company profile, deadlines, bookkeeping and the facts it finds in official letters. On Free,
-		that stays on your computer. A cloud plan keeps it here, so every session you sign in works from the same knowledge.
-	</p>
+	<p class="section-intro">Free keeps everything on your computer. A cloud plan keeps it here, for every session and person you sign in.</p>
 	<ul class="plan-strip">
 		{#each PLANS as plan}
-			<li class="plan-mini" class:featured={plan.id === 'starter'}>
+			<li class="plan-mini" class:featured={plan.id === 'pro'}>
 				<h3>{plan.name}</h3>
 				<p class="price">{plan.price} {#if plan.period}<span>{plan.period}</span>{/if}</p>
-				<p class="small">{plan.summary}</p>
-				<p class="small" style="display: flex; align-items: center; gap: 8px"><Icon name="groups" size={20} /><strong>{seatsLabel(plan)}</strong>{#if plan.cloud}<span>· {plan.companies === 1 ? '1 company' : `up to ${plan.companies} companies`}</span>{/if}</p>
-				<p class="small" style="display: flex; align-items: center; gap: 8px"><Icon name="hard_drive" size={20} />{#if plan.driveBytes}<strong>{formatBytes(plan.driveBytes)}</strong><span>UK Company Drive</span>{:else}<span>No Drive: knowledge stays on your computer</span>{/if}</p>
+				<p class="small mini-fact"><Icon name="groups" size={20} /><strong>{seatsLabel(plan)}</strong>{#if plan.cloud}<span>· {plan.companies === 1 ? '1 company' : `up to ${plan.companies} companies`}</span>{/if}</p>
+				<p class="small mini-fact"><Icon name="hard_drive" size={20} />{#if plan.driveBytes}<strong>{formatBytes(plan.driveBytes)}</strong><span>UK Company Drive</span>{:else}<span>On your computer only</span>{/if}</p>
 			</li>
 		{/each}
 	</ul>
