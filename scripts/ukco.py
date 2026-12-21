@@ -1532,7 +1532,7 @@ def recent_update_note(days=7) -> str:
 # ========================================================= local store helpers
 # Company knowledge lives in the user's own store ($UKCO_HOME, one folder per company). On a Starter or Pro plan it
 # is also synced with uk-company cloud (see "cloud" below); on Free, or signed out, it stays local only.
-VERSION = "0.11.0"
+VERSION = "0.11.1"
 
 
 class LocalFallback(Exception):

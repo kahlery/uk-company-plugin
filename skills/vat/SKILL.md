@@ -56,6 +56,6 @@ For flat rate figures: `$UKCO vat-calc --flat-rate 14.5 --sales-net 30000 --good
 
 Making Tax Digital is mandatory. HMRC's portal no longer accepts typed-in returns, so submission must go through MTD-compatible software. This plugin prepares the figures and the digital records. For submission, use any HMRC-recognised MTD product, including low-cost "bridging" software that takes the figures from a spreadsheet (the ledger CSV or the box values qualify as digital records if the link is digital): https://www.gov.uk/guidance/find-software-thats-compatible-with-making-tax-digital-for-vat
 
-Due date: 1 month + 7 days after the quarter end, for both the return and the payment. Direct debit is collected 3 working days later. Late returns accrue penalty points, with a £200 penalty at the threshold. Late payment penalties start from day 16, plus interest.
+Due date: 1 month + 7 days after the quarter end, for both the return and the payment. Direct debit is collected 3 working days later. Late returns accrue penalty points, with a £200 penalty at the threshold. Late payment penalties start from day 16, plus interest. For VAT periods starting on or after 1 April 2027 the first late payment penalty percentage rises from 3% to 4% (announced, subject to Finance Bill 2026-27; https://www.gov.uk/government/publications/penalty-reform-increase-in-schedule-26-penalty-percentages).
 
 Afterwards: `$UKCO done vat-<quarter end>`.
