@@ -34,6 +34,7 @@ For the return, collect:
 
 Compute the liability with `personal-tax`, then remind the user:
 - 31 January: balancing payment and the first payment on account.
+- Late filing or late payment penalty with a reasonable excuse: an individual can appeal online (HMRC sign-in) or by post on form SA370; partnerships and agents must appeal by post (https://www.gov.uk/guidance/check-when-to-appeal-a-self-assessment-penalty-for-late-filing-or-late-payment).
 - 31 July: the second payment on account.
 - Payments on account apply if the bill is over £1,000 and less than 80% was taxed at source.
 
